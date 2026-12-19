@@ -1,0 +1,29 @@
+{
+  "name": "everything-presence-card",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Home Assistant dashboard card for Everything Presence radar, targets and polygon zones.",
+  "license": "Apache-2.0",
+  "repository": "github:yuxincs/everything-presence-card",
+  "type": "module",
+  "engines": {
+    "node": "^24.15.0 || >=26"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "node scripts/preview.js",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "pretest": "npm run build",
+    "test": "node --test \"test/*.test.js\"",
+    "check": "npm run lint && npm run format:check && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
+    "prettier": "3.10.3"
+  }
+}

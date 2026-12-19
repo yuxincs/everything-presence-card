@@ -1,14 +1,21 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import lite from "./testdata/lite.json" with { type: "json" };
 import one from "./testdata/one.json" with { type: "json" };
 import { openDashboard } from "./home-assistant.ts";
 
 const liteConfig = { entity_prefix: "everything_presence_lite" };
 const oneConfig = { entity_prefix: "everything_presence_one" };
+const liteEntity = "binary_sensor.everything_presence_lite_target_1_active";
+const oneEntity = "binary_sensor.everything_presence_one_occupancy";
 
 async function change(field: Locator, value: string) {
   await field.fill(value);
   await field.press("Tab");
+}
+
+async function editCoordinates(page: Page) {
+  await page.getByRole("button", { name: "Edit zone" }).click();
+  await page.getByRole("button", { name: "Coordinates" }).click();
 }
 
 test.afterEach(async ({ page }) => {
@@ -18,8 +25,10 @@ test.afterEach(async ({ page }) => {
 test("a Lite target appears, moves and clears as device readings arrive", async ({ page }) => {
   const ha = await openDashboard(page, { config: liteConfig, states: lite.clear });
   const radar = page.getByRole("img", { name: /Radar coverage/ });
-  const target = radar.locator("[data-xy-target] circle");
+  const target = radar.locator("[data-xy-target]");
   const signals = page.getByRole("complementary", { name: "Presence detection signals" });
+  await expect(signals).toBeHidden();
+  await page.getByRole("button", { name: "Presence signals" }).click();
   await expect(signals.getByText("Clear")).toBeVisible();
   await expect(target).toHaveCount(0);
 
@@ -31,38 +40,18 @@ test("a Lite target appears, moves and clears as device readings arrive", async 
 
   await ha.report(lite.moved);
   await expect(radar).toHaveAccessibleDescription("Target 1: X -3.336, Y 4.338 m");
+  await expect(signals.getByText("X -3.336, Y 4.338 m")).toBeVisible();
   const after = await target.boundingBox();
   if (!before || !after) throw new Error("Expected the target on the map");
   expect(after.x).toBeGreaterThan(before.x);
   expect(after.y).toBeLessThan(before.y);
 
   await signals.getByRole("button", { name: "Target 1" }).click();
-  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_lite_target_1_active");
+  expect(await ha.moreInfo()).toBe(liteEntity);
   await ha.report(lite.clear);
   await expect(signals.getByText("Clear")).toBeVisible();
   await expect(target).toHaveCount(0);
   expect(await ha.calls()).toEqual([]);
-});
-
-test("explicit coordinates still update outside the device prefix", async ({ page }) => {
-  const ha = await openDashboard(page, {
-    config: {
-      entity_prefix: "office",
-      targets: [
-        {
-          name: "Desk",
-          x: "sensor.everything_presence_lite_target_1_x",
-          y: "sensor.everything_presence_lite_target_1_y",
-          scale: 0.001,
-        },
-      ],
-    },
-    states: lite.detected,
-  });
-  const radar = page.getByRole("img");
-  await expect(radar).toHaveAccessibleDescription("Desk: X -3.429, Y 4.264 m");
-  await ha.report(lite.moved);
-  await expect(radar).toHaveAccessibleDescription("Desk: X -3.336, Y 4.338 m");
 });
 
 test("the One shows separate occupancy, mmWave and PIR readings and the configured range", async ({
@@ -70,8 +59,9 @@ test("the One shows separate occupancy, mmWave and PIR readings and the configur
 }) => {
   const ha = await openDashboard(page, { config: oneConfig, states: one.signals });
   const radar = page.getByRole("img");
-  await expect(radar.getByText(/12 m configured/)).toBeVisible();
+  await expect(radar.getByText("12 m", { exact: true })).toBeVisible();
   await expect(radar.locator("[data-range-target], [data-xy-target]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Presence signals" }).click();
   for (const [name, status] of [
     ["Overall occupancy", "Clear"],
     ["mmWave presence", "Detected"],
@@ -83,7 +73,7 @@ test("the One shows separate occupancy, mmWave and PIR readings and the configur
     await expect(signal.getByText(status)).toBeVisible();
   }
   await page.getByRole("button", { name: "Overall occupancy" }).click();
-  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_one_occupancy");
+  expect(await ha.moreInfo()).toBe(oneEntity);
 });
 
 test("a One distance appears as an arc with unknown bearing", async ({ page }) => {
@@ -94,88 +84,279 @@ test("a One distance appears as an arc with unknown bearing", async ({ page }) =
   await expect(radar.locator("[data-xy-target]")).toHaveCount(0);
 });
 
-test("the dashboard editor keeps the last valid configuration and updates the preview", async ({
-  page,
-}) => {
-  await openDashboard(page, { states: { ...one.signals, ...lite.detected }, edit: true });
-  const editor = page.locator("everything-presence-card-editor");
-  const error = editor.getByRole("alert");
-  const prefix = editor.getByRole("textbox", { name: /Entity prefix/ });
-  const targets = editor.getByRole("textbox", { name: /Live targets/ });
-  await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
-
-  await change(prefix, "sensor.everything_presence_lite");
-  await expect(error).toContainText("entity_prefix");
-  await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
-  await change(prefix, liteConfig.entity_prefix);
-  await expect(error).toBeEmpty();
-  await expect(page.getByRole("img")).toHaveAccessibleDescription(/Target 1: X -3\.429/);
-
-  await change(targets, '[{"distance":42}]');
-  await expect(error).toContainText("targets");
-  await expect(page.locator("[data-xy-target]")).toBeVisible();
-  await change(targets, "[]");
-  await expect(error).toBeEmpty();
-  await expect(page.locator("[data-xy-target]")).toHaveCount(0);
-  await change(editor.getByRole("textbox", { name: "Title" }), "Office");
-  await expect(page.getByRole("heading", { name: "Office" })).toBeVisible();
-});
-
-// These writable entities and user-defined polygons are test inputs, separate from the recordings.
+// Writable slots and their polygons are test inputs, separate from the device recordings.
 const mode = "switch.everything_presence_lite_polygon_mode";
+const firstSlot = "text.everything_presence_lite_polygon_zone_1";
 const slot = "text.everything_presence_lite_polygon_zone_2";
 const entityState = (state: string) => ({ state, attributes: {} });
 
-test("a helper write is confirmed while another zone has unsaved edits", async ({ page }) => {
-  const helper = "input_text.office_zone";
+test("only the dashboard edit dialog shows card settings", async ({ page }) => {
   const ha = await openDashboard(page, {
-    config: { ...liteConfig, zones: [{ name: "Helper", entity: helper }] },
+    config: { title: "Office", ...liteConfig },
+    states: { ...lite.detected, [firstSlot]: entityState("0:1000;1000:1000;0:3000") },
+  });
+  const card = page.locator("everything-presence-card");
+  const settings = page.getByLabel(/^(Title|Entity prefix)$/);
+  await expect(settings).toHaveCount(0);
+  await expect(card.getByRole("heading", { name: "Office" })).toBeVisible();
+  await ha.setEditing(true);
+  const dialog = page.getByRole("dialog", { name: "Edit card" });
+  await expect(dialog.getByLabel("Title")).toHaveValue("Office");
+  await expect(dialog.getByLabel("Entity prefix")).toHaveValue(liteConfig.entity_prefix);
+  await expect(card.getByLabel(/^(Title|Entity prefix)$/)).toHaveCount(0);
+  await change(dialog.getByLabel("Title"), "Studio");
+  await ha.setEditing(false);
+  await expect(dialog).toBeHidden();
+  await expect(settings).toHaveCount(0);
+  await expect(card.getByRole("heading", { name: "Studio" })).toBeVisible();
+  await card.getByRole("button", { name: "Edit zone" }).click();
+  await expect(card.getByRole("button", { name: "Apply" })).toBeVisible();
+  await expect(settings).toHaveCount(0);
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("the editor suggests prefixes and previews only valid changes without writing", async ({
+  page,
+}) => {
+  const ha = await openDashboard(page, {
+    states: { ...one.signals, "binary_sensor.hall_occupancy": entityState("on") },
+    edit: true,
+  });
+  const editor = page.locator("everything-presence-card-editor");
+  const error = editor.getByRole("alert");
+  const prefix = editor.getByLabel("Entity prefix");
+  const title = editor.getByLabel("Title");
+  const setup = page.getByText("Edit this card to choose a sensor.");
+  const suggestions = () =>
+    prefix.evaluate((input: HTMLInputElement) =>
+      Array.from(input.list?.options ?? [], (option) => option.value).sort(),
+    );
+
+  await expect(editor.locator("input, select, textarea")).toHaveCount(2);
+  await expect(title).toBeVisible();
+  await expect(prefix).toHaveValue("");
+  await expect(setup).toBeVisible();
+  await expect(page.getByRole("img")).toHaveCount(0);
+  expect(await suggestions()).toEqual([oneConfig.entity_prefix]);
+  await prefix.fill("eve");
+  await ha.report(lite.detected);
+  await expect(prefix).toHaveValue("eve");
+  expect(await suggestions()).toEqual([liteConfig.entity_prefix, oneConfig.entity_prefix]);
+
+  await change(prefix, oneConfig.entity_prefix);
+  await expect(setup).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Everything Presence One" })).toBeVisible();
+  await page.getByRole("button", { name: "Presence signals" }).click();
+  await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
+  await prefix.fill("sensor.everything_presence_lite");
+  await expect(error).toContainText(/prefix/i);
+  await expect(prefix).toBeFocused();
+  await prefix.press("Tab");
+  await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
+
+  await prefix.fill(liteConfig.entity_prefix);
+  await expect(error).toBeEmpty();
+  await prefix.press("Tab");
+  await expect(page.getByRole("img")).toHaveAccessibleDescription(/Target 1: X -3\.429/);
+  await change(title, " Office ");
+  await expect(title).toHaveValue("Office");
+  await expect(page.getByRole("heading", { name: "Office" })).toBeVisible();
+  await change(prefix, "");
+  await expect(setup).toBeVisible();
+  await expect(page.getByRole("img")).toHaveCount(0);
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("pick a zone on the radar before editing its coordinates", async ({ page, hasTouch }) => {
+  const ha = await openDashboard(page, {
+    edit: true,
+    states: {
+      ...lite.detected,
+      [firstSlot]: entityState("-3500:1000;-500:1000;-500:3000;-3500:3000"),
+      [slot]: entityState("500:1000;3500:1000;3500:3000;500:3000"),
+    },
+  });
+  await change(page.getByLabel("Entity prefix"), liteConfig.entity_prefix);
+
+  const selected = page.getByRole("combobox", { name: "Zone" }).locator("option:checked");
+  await expect(selected).toHaveText("Zone 1");
+  const overlay = page.locator("[data-zone-overlay]");
+  if (hasTouch) await overlay.tap();
+  else await overlay.click();
+  await expect(selected).toHaveText("Zone 2");
+  await expect(page.locator("[data-vertex]:visible")).toHaveCount(0);
+  await expect(page.getByRole("spinbutton")).toBeHidden();
+
+  await page.getByRole("button", { name: "Edit zone" }).click();
+  await expect(page.locator("[data-vertex]").first()).toBeVisible();
+  await expect(page.getByText(slot, { exact: true })).toBeVisible();
+  await expect(page.getByRole("spinbutton")).toBeHidden();
+  await page.getByRole("button", { name: "Coordinates" }).click();
+  await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "4");
+  await expect(selected).toHaveText("Zone 2 •");
+  expect(await ha.calls()).toEqual([]);
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: slot, value: "500:1000;4000:1000;3500:3000;500:3000" }],
+  ]);
+});
+
+test("only the chosen sensor's zones can be edited when two names share a prefix", async ({
+  page,
+}) => {
+  const officeZone = "text.office_tracking_polygon_zone_1";
+  const deskZone = "text.office_desk_polygon_zone_2";
+  const ha = await openDashboard(page, { edit: true, states: {} });
+  const prefix = page.getByLabel("Entity prefix");
+  const options = page.getByRole("combobox", { name: "Zone" }).locator("option");
+  // Manual entry works even before Home Assistant has reported any devices.
+  await change(prefix, "office_desk");
+  await expect(page.getByText(/No matching sensor found/)).toBeVisible();
+  await ha.report({
+    "binary_sensor.office_occupancy": entityState("on"),
+    "binary_sensor.office_desk_occupancy": entityState("off"),
+    [officeZone]: entityState("0:1000;1000:1000;0:3000"),
+    [deskZone]: entityState("0:1000;3000:1000;0:3000"),
+  });
+  await expect(options).toHaveText(["Zone 2"]);
+  await change(prefix, "office");
+  await expect(options).toHaveText(["Zone 1"]);
+  expect(await ha.calls()).toEqual([]);
+  await editCoordinates(page);
+  await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: officeZone, value: "0:1000;2000:1000;0:3000" }],
+  ]);
+  await ha.report({ [deskZone]: entityState("0:1000;2000:1000;0:3000") });
+  await expect(page.getByText("Applying…")).toBeVisible();
+  await ha.report({ [officeZone]: entityState("0:1000;2000:1000;0:3000") });
+  await expect(page.getByRole("status")).toHaveText("Applied");
+});
+
+test("a shorter device range keeps saved zones visible and editable", async ({ page }) => {
+  const range = "number.everything_presence_lite_max_distance";
+  const ha = await openDashboard(page, {
+    config: liteConfig,
     states: {
       ...lite.clear,
-      [helper]: entityState("[[0,1],[1,1],[0,3]]"),
+      [range]: { state: "6", attributes: { unit_of_measurement: "m" } },
+      [firstSlot]: { state: "-3000:1000;1000:1000;0:4000", attributes: { friendly_name: "Sofa" } },
+      [slot]: {
+        state: "unknown",
+        attributes: { friendly_name: "Everything Presence Lite Polygon Zone 2" },
+      },
+    },
+  });
+  const radar = page.getByRole("img");
+  await expect(page.getByRole("combobox", { name: "Zone" }).locator("option")).toHaveText([
+    "Sofa",
+    "Zone 2",
+  ]);
+  await ha.report({ [range]: { state: "200", attributes: { unit_of_measurement: "cm" } } });
+  await expect(radar.getByText("2 m", { exact: true })).toBeVisible();
+  await expect(radar.getByText("Sofa", { exact: true })).toBeVisible();
+  await editCoordinates(page);
+  const y = page.getByRole("spinbutton", { name: "Vertex 3 Y" });
+  await expect(y).toHaveValue("4");
+  await change(y, "3.5");
+  await expect(page.getByRole("button", { name: "Apply" })).toBeEnabled();
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a single tap applies typed values and conflicting readback preserves the draft", async ({
+  page,
+  hasTouch,
+}) => {
+  const ha = await openDashboard(page, {
+    config: liteConfig,
+    states: { ...lite.detected, [slot]: entityState("0:1000;1000:1000;0:3000") },
+  });
+  const press = (field: Locator) => (hasTouch ? field.tap() : field.click());
+  await editCoordinates(page);
+  const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
+  const y = page.getByRole("spinbutton", { name: "Vertex 2 Y" });
+  const apply = page.getByRole("button", { name: "Apply" });
+  await x.fill("2");
+  await press(y);
+  await expect(y).toBeFocused();
+  await y.fill("");
+  await expect(apply).toBeDisabled();
+  await y.fill("1.5");
+  await press(apply);
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: slot, value: "0:1000;2000:1500;0:3000" }],
+  ]);
+  await ha.report({ [slot]: entityState("0:1000;4000:1000;0:3000") });
+  await expect(page.getByRole("alert")).toContainText("changed while you were editing");
+  await expect(apply).toHaveText("Apply");
+  await expect(apply).toBeDisabled();
+  await expect(y).toHaveValue("1.5");
+  await page.getByRole("button", { name: "Export points", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Points (metres)" })).toHaveValue(/1\.5/);
+});
+
+test("a write is confirmed while another zone has unsaved edits", async ({ page }) => {
+  const ha = await openDashboard(page, {
+    config: liteConfig,
+    states: {
+      ...lite.clear,
+      [firstSlot]: entityState("0:1000;1000:1000;0:3000"),
       [slot]: entityState("0:1000;1000:1000;0:3000"),
     },
   });
   const zones = page.getByRole("combobox", { name: "Zone" });
   const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
-  const write = page.getByRole("button", { name: "Write polygon" });
+  const write = page.getByRole("button", { name: "Apply" });
+  await editCoordinates(page);
   await change(x, "2.5");
   await write.click();
-  const value = "[[0,1],[2.5,1],[0,3]]";
-  await zones.selectOption({ label: "Zone 2 · detection" });
+  const value = "0:1000;2500:1000;0:3000";
+  await zones.selectOption({ label: "Zone 2" });
+  await editCoordinates(page);
   await change(x, "4");
-  await ha.report({ [helper]: entityState(value) });
-  await expect(zones.locator("option")).toHaveText(["Helper · detection", "Zone 2 · detection •"]);
+  await ha.report({ [firstSlot]: entityState(value) });
+  await expect(zones.locator("option")).toHaveText(["Zone 1", "Zone 2 •"]);
   await expect(x).toHaveValue("4");
   await expect(write).toBeEnabled();
-  await zones.selectOption({ label: "Helper · detection" });
+  await zones.selectOption({ label: "Zone 1" });
+  await editCoordinates(page);
   await expect(x).toHaveValue("2.5");
   await expect(write).toBeDisabled();
-  expect(await ha.calls()).toEqual([["input_text", "set_value", { entity_id: helper, value }]]);
+  expect(await ha.calls()).toEqual([["text", "set_value", { entity_id: firstSlot, value }]]);
 });
 
-test("a configured draft keeps its points when an empty slot appears later", async ({ page }) => {
+test("legacy mappings are ignored and a matching slot is discovered when it appears", async ({
+  page,
+}) => {
+  const other = "text.office_polygon_zone_1";
+  const dashboard = {
+    type: "custom:everything-presence-card",
+    grid_options: { columns: 12, rows: "auto" },
+  };
+  const config = {
+    ...dashboard,
+    ...liteConfig,
+    targets: [],
+    zones: [{ name: "Desk", entity: other }],
+  };
   const ha = await openDashboard(page, {
-    config: {
-      ...liteConfig,
-      zones: [
-        {
-          name: "Desk",
-          points: [
-            [0, 1],
-            [2, 1],
-            [0, 3],
-          ],
-        },
-      ],
-    },
-    states: lite.detected,
+    config,
+    edit: true,
+    states: { ...lite.detected, [other]: entityState("0:1000;3000:1000;0:3000") },
   });
-  const write = page.getByRole("button", { name: "Write polygon" });
-  await expect(write).toBeDisabled();
-  await ha.report({ [slot]: entityState("unknown") });
-  await expect(page.getByRole("spinbutton", { name: "Vertex 2 X" })).toHaveValue("2");
-  await write.click();
+  const zones = page.getByRole("combobox", { name: "Zone" });
+  await expect(page.locator("[data-xy-target]")).toBeVisible();
+  await expect(zones).toHaveCount(0);
+  await change(page.getByLabel("Title"), "Living room");
+  expect(await ha.config()).toEqual({ ...dashboard, ...liteConfig, title: "Living room" });
+  await ha.report({ [slot]: entityState("0:1000;1000:1000;0:3000") });
+  await expect(zones.locator("option")).toHaveText(["Zone 2"]);
+  await editCoordinates(page);
+  const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
+  await expect(x).toHaveValue("1");
+  await change(x, "2");
+  await page.getByRole("button", { name: "Apply" }).click();
   expect(await ha.calls()).toEqual([
     ["text", "set_value", { entity_id: slot, value: "0:1000;2000:1000;0:3000" }],
   ]);
@@ -186,19 +367,20 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
   hasTouch,
 }) => {
   const ha = await openDashboard(page, {
-    config: { ...liteConfig, zones: [{ name: "Desk" }] },
+    config: liteConfig,
     states: {
       ...lite.clear,
       [mode]: entityState("off"),
-      "text.everything_presence_lite_polygon_zone_1": entityState("unavailable"),
+      [firstSlot]: entityState("unavailable"),
       [slot]: entityState("unknown"),
     },
   });
-  const write = page.getByRole("button", { name: "Write polygon" });
-  const selected = page.getByRole("combobox", { name: "Zone" }).locator("option:checked");
-  await expect(selected).toHaveText("Desk · detection");
+  const write = page.getByRole("button", { name: /^Apply/ });
+  const zones = page.getByRole("combobox", { name: "Zone" });
+  const selected = zones.locator("option:checked");
+  await zones.selectOption({ label: "Zone 2" });
+  await page.getByRole("button", { name: "Draw zone" }).click();
   await expect(page.getByText(slot, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Draw polygon" }).click();
   const radar = page.getByRole("img");
   const box = await radar.boundingBox();
   if (!box) throw new Error("Expected a drawable radar map");
@@ -212,6 +394,7 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
     else await radar.click({ position });
   }
   await page.getByRole("button", { name: "Finish drawing" }).click();
+  await page.getByRole("button", { name: "Coordinates" }).click();
   await expect(page.getByText("3/20 vertices")).toBeVisible();
 
   // Snap the approximate pointer positions to exact metre values using the keyboard.
@@ -229,10 +412,11 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
     }
   }
   await expect(write).toBeDisabled();
-  await expect(page.getByRole("alert")).toContainText("Enable polygon mode");
+  const enableMode = page.getByRole("button", { name: "Enable polygon mode" });
+  await expect(enableMode).toBeVisible();
   expect(await ha.calls()).toEqual([]);
 
-  await page.getByRole("button", { name: "Enable polygon mode" }).click();
+  await enableMode.click();
   const enable = ["switch", "turn_on", { entity_id: mode }];
   expect(await ha.calls()).toEqual([enable]);
   await expect(write).toBeDisabled();
@@ -241,12 +425,15 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
   const value = "-4000:2000;4000:2000;0:6000";
   expect(await ha.calls()).toEqual([enable, ["text", "set_value", { entity_id: slot, value }]]);
   await expect(write).toBeDisabled();
+  await expect(write).toContainText("Applying");
+  await expect(page.locator("[data-vertex]")).toHaveCount(0);
   await expect(selected).toContainText("•");
   await ha.report(lite.detected);
   await expect(selected).toContainText("•");
   await ha.report({ [slot]: entityState(value) });
-  await expect(selected).toHaveText("Desk · detection");
-  await expect(write).toBeDisabled();
+  await expect(selected).toHaveText("Zone 2");
+  await expect(write).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit zone" })).toBeVisible();
 });
 
 test("a concurrent device edit blocks overwriting and allows export before reload", async ({
@@ -257,7 +444,8 @@ test("a concurrent device edit blocks overwriting and allows export before reloa
     states: { ...lite.detected, [slot]: entityState("0:1000;1000:1000;0:3000") },
   });
   const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
-  const write = page.getByRole("button", { name: "Write polygon" });
+  const write = page.getByRole("button", { name: "Apply" });
+  await editCoordinates(page);
   await change(x, "2");
   await expect(write).toBeEnabled();
   await x.fill("2.5");
@@ -266,8 +454,9 @@ test("a concurrent device edit blocks overwriting and allows export before reloa
   await x.press("Tab");
   await expect(page.getByRole("alert")).toContainText("changed while you were editing");
   await expect(write).toBeDisabled();
-  await page.getByRole("button", { name: "Export points & zone" }).click();
+  await page.getByRole("button", { name: "Export points", exact: true }).click();
   const points = page.getByRole("textbox", { name: "Points (metres)" });
+  await expect(page.getByRole("textbox")).toHaveCount(1);
   const exported: unknown = JSON.parse(await points.inputValue());
   expect(exported).toEqual([
     [0, 1],
@@ -277,6 +466,7 @@ test("a concurrent device edit blocks overwriting and allows export before reloa
 
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Reload" }).click();
+  await editCoordinates(page);
   await expect(x).toHaveValue("3");
   await expect(points).toHaveCount(0);
   await expect(write).toBeDisabled();
@@ -292,13 +482,16 @@ test("a dragged vertex survives a rejected write and can be corrected and retrie
   });
   const vertex = page.locator('[data-vertex="1"]');
   const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
-  const write = page.getByRole("button", { name: "Write polygon" });
+  const write = page.getByRole("button", { name: "Apply" });
+  await page.getByRole("button", { name: "Edit zone" }).click();
+  await vertex.scrollIntoViewIfNeeded();
   const box = await vertex.boundingBox();
   if (!box) throw new Error("Expected a draggable vertex");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + 50, box.y, { steps: 5 });
   await page.mouse.up();
+  await page.getByRole("button", { name: "Coordinates" }).click();
   const dragged = await x.inputValue();
   expect(Number(dragged)).toBeGreaterThan(1);
 
@@ -329,11 +522,10 @@ test("invalid edits are blocked before writing to the selected exclusion", async
       [exclusion]: entityState("-1000:1000;1000:1000;1000:3000;-1000:3000"),
     },
   });
-  await page
-    .getByRole("combobox", { name: "Zone" })
-    .selectOption({ label: "Exclusion 1 · exclusion" });
+  await page.getByRole("combobox", { name: "Zone" }).selectOption({ label: "Exclusion 1" });
+  await editCoordinates(page);
   const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
-  const write = page.getByRole("button", { name: "Write polygon" });
+  const write = page.getByRole("button", { name: "Apply" });
   const error = page.getByRole("alert");
   await change(x, "-2");
   await expect(error).toContainText("edges must not cross");

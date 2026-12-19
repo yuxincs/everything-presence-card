@@ -2,13 +2,17 @@ export type Point = [x: number, y: number];
 export type PolygonFormat = "native" | "json";
 export type ZoneType = "detection" | "exclusion";
 
-export interface ZoneConfig {
+export interface CardConfig {
+  type?: string;
+  title?: string;
+  entity_prefix?: string;
+}
+
+export interface Zone {
+  slot: number;
   name: string;
-  entity?: string;
-  type?: ZoneType;
-  format?: PolygonFormat;
-  points?: Point[];
-  max_vertices?: number;
+  entity: string;
+  type: ZoneType;
 }
 
 export interface Bounds {
@@ -26,47 +30,7 @@ export interface Radar {
   range: number;
 }
 
-export interface RadarConfig extends Omit<Radar, "fov"> {
-  fov: number | "auto";
-  follow_installation_angle: boolean;
-  angle_entity?: string;
-  range_entity?: string;
-}
-
 export type Scale = 1 | 0.01 | 0.001;
-
-export type TargetConfig = {
-  name?: string;
-  active?: string;
-  scale?: Scale;
-} & ({ x: string; y: string; distance?: never } | { distance: string; x?: never; y?: never });
-
-export interface PresenceSignal {
-  entity: string;
-  name?: string;
-}
-
-export interface CardConfig {
-  type?: string;
-  title?: string;
-  entity_prefix?: string;
-  polygon_mode_entity?: string;
-  entities?: string[];
-  bounds?: Partial<Bounds>;
-  radar?: Partial<RadarConfig>;
-  zones?: ZoneConfig[];
-  targets?: TargetConfig[] | null;
-  presence_entities?: (string | PresenceSignal)[] | null;
-}
-
-export type Zone = ZoneConfig & { type: ZoneType };
-
-export interface NormalizedConfig extends CardConfig {
-  title: string;
-  bounds: Bounds;
-  radar: RadarConfig;
-  zones: Zone[];
-}
 
 // Only the state attributes the card consumes are part of this contract.
 export interface EntityState {

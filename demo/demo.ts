@@ -12,7 +12,10 @@ let states = livingRoom.states;
 const callService: HomeAssistant["callService"] = (...args) => {
   const [domain, service, data] = args;
   if (domain !== "text" || service !== "set_value") throw new Error("Unsupported preview action.");
-  states = { ...states, [data.entity_id]: { state: data.value, attributes: {} } };
+  states = {
+    ...states,
+    [data.entity_id]: { state: data.value, attributes: states[data.entity_id]?.attributes ?? {} },
+  };
   card.hass = { states, callService };
 };
 

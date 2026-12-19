@@ -2,12 +2,12 @@ import { normalizeConfig } from "./config.ts";
 import { discover } from "./discovery.ts";
 import { errorMessage, esc } from "./dom.ts";
 import { EverythingPresenceCardEditor } from "./editor.ts";
-import { MAP_PADDING, mapProjection, polygonLimit } from "./geometry.ts";
+import { MAP_PADDING, mapProjection, NATIVE_LIMIT } from "./geometry.ts";
 import { available, settingService } from "./home-assistant.ts";
-import { radarPlot, vertices } from "./radar.ts";
+import { radarMap, radarPlot, vertices, type MapMode } from "./radar.ts";
 import { styles } from "./styles.ts";
 import type { CardConfig, HomeAssistant, Point, ServiceCall, Zone } from "./types.ts";
-import { assignSlots, syncZone, zoneControls, type Draft, type ZoneView } from "./zones.ts";
+import { syncZone, zoneControls, type Draft, type ZoneView } from "./zones.ts";
 
 // Keep the original standalone module's named exports.
 export { normalizeConfig } from "./config.ts";
@@ -46,17 +46,37 @@ const presenceLabels: Record<string, string> = {
   unavailable: "Unavailable",
 };
 
+const icons = {
+  radar:
+    "M21.9 10.5a10 10 0 1 1-8.4-8.4M18 12a6 6 0 1 1-6-6M12 12l8-8M13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
+  arrow: "m6 9 6 6 6-6",
+  edit: "m15 5 4 4M4 20l4.5-1L21 6.5l-4-4L4.5 15z",
+  undo: "M9 5 3 11l6 6 M4 11h11a5 5 0 0 1 0 10",
+  coordinates: "M8 3H4v18h4M16 3h4v18h-4M9 12h.5M14.5 12h.5",
+  check: "m4 12 5 5L20 6",
+  more: "M14 4h6v6M20 4l-9 9M10 5H4v15h15v-6",
+};
+
+function icon(name: keyof typeof icons) {
+  return `<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`;
+}
+
 export class EverythingPresenceCard extends HTMLElement {
   private readonly root = this.attachShadow({ mode: "open" });
   private readonly drafts = new Map<Zone, Draft>();
+  private readonly rendered = new Map<string, string>();
   private config = normalizeConfig({});
-  private entities = discover(this.config, {});
+  private entities = discover(this.config.entity_prefix, {});
+  private map = radarMap(this.entities, {});
+  private readonly zones: Zone[] = [];
   private ha?: HomeAssistant;
-  private signature = "";
 
   private selected = 0;
   private current: ZoneView | undefined;
-  private drawing = false;
+  private mode: MapMode = "view";
+  private coordinatesOpen = false;
+  private signalsOpen = false;
+  private applied = false;
   private drag: { pointer: number; vertex: number } | undefined;
   private exported = "";
   private pending = false;
@@ -64,8 +84,19 @@ export class EverythingPresenceCard extends HTMLElement {
 
   constructor() {
     super();
+    this.root.innerHTML = `<style>${styles}</style><ha-card>
+      <div id="overview"></div>
+      <div id="tools" class="editing"></div>
+      <div class="coordinates"><div id="fields"></div><div id="exports"></div></div>
+      <div id="actions"></div>
+      <div id="message"></div>
+    </ha-card>`;
     this.root.addEventListener("click", (event) => this.handleClick(event));
-    this.root.addEventListener("change", (event) => this.handleChange(event));
+    this.root.addEventListener("input", (event) => this.handleInput(event));
+    this.root.addEventListener("change", ({ target }) => {
+      if (!this.pending && target instanceof HTMLSelectElement)
+        this.selectZone(Number(target.value));
+    });
     this.root.addEventListener("pointerdown", (event) => {
       if (event instanceof PointerEvent) this.pointerDown(event);
     });
@@ -86,15 +117,11 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   static getStubConfig(): CardConfig {
-    return {
-      title: "Everything Presence",
-      entity_prefix: "everything_presence_one",
-      zones: [{ name: "Zone 1", points: [] }],
-    };
+    return {};
   }
 
   getCardSize() {
-    return 10;
+    return 7;
   }
 
   getGridOptions() {
@@ -102,8 +129,15 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   setConfig(config: CardConfig) {
+    const previous = this.config.entity_prefix;
     this.config = normalizeConfig(config);
+    if (previous === this.config.entity_prefix) {
+      this.render();
+      return;
+    }
+    this.zones.length = 0;
     this.drafts.clear();
+    this.signalsOpen = false;
     this.refreshEntities();
     this.selectZone(0);
   }
@@ -114,33 +148,35 @@ export class EverythingPresenceCard extends HTMLElement {
 
   set hass(hass: HomeAssistant) {
     const previous = this.ha;
+    const previousCount = this.entities.ids.length;
     this.ha = hass;
     this.refreshEntities();
-    if (this.drag || this.pending || this.root.activeElement?.matches("input,select,textarea"))
-      return;
+    if (this.drag || this.pending || this.root.activeElement?.matches("select,textarea")) return;
+    // Preserve the displayed source until a focused field has a draft.
+    if (this.root.activeElement instanceof HTMLInputElement && !this.current?.draft) return;
 
-    // Explicit target IDs can be outside the device prefix.
-    const { ids, targets } = this.entities;
-    const signature = JSON.stringify([
-      ids,
-      targets.map(({ x, y, distance, active }) =>
-        [x, y, distance, active].map((id) => id && hass.states[id]),
-      ),
-    ]);
-    if (signature === this.signature && ids.every((id) => previous?.states[id] === hass.states[id]))
+    const { ids } = this.entities;
+    if (previousCount === ids.length && ids.every((id) => previous?.states[id] === hass.states[id]))
       return;
-    this.signature = signature;
     this.render();
   }
 
   private refreshEntities() {
-    this.entities = discover(this.config, this.states);
-    if (this.ha) assignSlots(this.config.zones, this.entities.slots, this.states, this.drafts);
+    this.entities = discover(this.config.entity_prefix, this.states);
+    // Keep each selected zone and its draft tied to the same entity as slots appear.
+    for (const slot of this.entities.slots) {
+      const existing = this.zones.find((zone) => zone.entity === slot.entity);
+      if (existing) existing.name = slot.name;
+      else this.zones.push(slot);
+    }
   }
 
   private selectZone(index: number) {
     this.selected = index;
-    this.drawing = false;
+    this.mode = "view";
+    this.current = undefined;
+    this.coordinatesOpen = false;
+    this.applied = false;
     this.drag = undefined;
     this.exported = "";
     this.error = "";
@@ -157,104 +193,185 @@ export class EverythingPresenceCard extends HTMLElement {
     this.error = "";
   }
 
-  private render() {
-    const { states, entities, config, selected } = this;
-    const zones = config.zones.map((zone) => syncZone(zone, states, this.drafts));
-    const current = zones[selected];
-    this.current = current;
-    const controls = current && zoneControls(current, config.bounds, entities.mode, states);
-    this.root.innerHTML = `<style>${styles}</style>
-      <ha-card>
-        <header>
-          <div><h2>${esc(config.title)}</h2><small>Polygon zones · Live presence</small></div>
-          <span class="badge">${entities.ids.length} entities</span>
-        </header>
-        <div class="body">
-          ${current ? this.toolbar(zones, current, controls?.enable) : ""}
-          <div class="radar-layout">
-            ${radarPlot(config, entities, states, zones, selected, controls?.invalid ?? true)}
-            ${this.presencePanel()}
-          </div>
-          ${
-            current && controls
-              ? this.zoneFields(current, controls)
-              : '<p class="muted">No polygon slots found. Check the device prefix and enable its polygon entities.</p>'
-          }
-        </div>
-        ${this.error ? `<div role="alert" class="message error">${esc(this.error)}</div>` : ""}
-      </ha-card>`;
+  // Keep focused controls in the DOM while the radar and validation update.
+  private update(id: string, html: string) {
+    const section = this.root.getElementById(id);
+    if (!section || this.rendered.get(id) === html) return;
+    section.innerHTML = html;
+    this.rendered.set(id, html);
   }
 
-  private presencePanel() {
+  private render() {
+    const { states, entities, config, selected } = this;
+    const zones = this.zones.map((zone) => syncZone(zone, states, this.drafts));
+    this.map = radarMap(entities, states, zones);
+    const current = zones[selected];
+    if (
+      current &&
+      this.current?.zone === current.zone &&
+      this.current.draft?.awaiting !== undefined &&
+      !current.draft
+    ) {
+      this.mode = "view";
+      this.coordinatesOpen = false;
+      this.applied = true;
+    } else if (this.current?.state?.state !== current?.state?.state) {
+      this.applied = false;
+    }
+    if (current?.draft && this.mode === "view") this.mode = "edit";
+    this.current = current;
+    const controls = current && zoneControls(current, this.map.bounds, entities.mode, states);
+    const radar = radarPlot(
+      this.map,
+      entities,
+      states,
+      zones,
+      selected,
+      this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
+      !!controls?.shapeError,
+    );
+    let setup = "";
+    if (!config.entity_prefix) setup = "Edit this card to choose a sensor.";
+    else if (!entities.signals.length && !zones.length && !entities.range && !entities.angle)
+      setup = "No matching sensor found. Check the prefix in the card editor.";
+    this.update(
+      "overview",
+      `<header>
+      <h2>${icon("radar")}<span>${esc(config.title)}</span></h2>
+      ${this.signalSummary(radar.markers.length)}
+    </header>
+    ${this.signalsOpen ? this.presencePanel(radar.markers) : ""}
+    ${setup ? `<p class="setup">${esc(setup)}</p>` : radar.svg}`,
+    );
+    const editing = this.mode !== "view" && !this.pending && current?.draft?.awaiting === undefined;
+    const fields = editing && this.coordinatesOpen && current;
+    if (!fields || !(this.root.activeElement instanceof HTMLInputElement)) {
+      this.update("fields", fields ? this.zoneFields(fields.points) : "");
+    }
+    const incomplete =
+      !!fields &&
+      [...this.root.querySelectorAll<HTMLInputElement>("[data-coordinate]")].some(
+        (input) => !Number.isFinite(input.valueAsNumber),
+      );
+    this.update("tools", editing && current && controls ? this.editTools(current, controls) : "");
+    this.update(
+      "exports",
+      fields && controls ? this.exportFields(fields, controls, incomplete) : "",
+    );
+    this.update(
+      "actions",
+      current && controls ? this.zoneBar(zones, current, !!controls.write && !incomplete) : "",
+    );
+    this.update(
+      "message",
+      this.error ? `<p role="alert" class="error message">${esc(this.error)}</p>` : "",
+    );
+  }
+
+  private signalSummary(count: number) {
+    const values = this.entities.signals.map(({ entity }) => this.states[entity]?.state);
+    const on = count > 0 || values.includes("on");
+    let label = values.includes("off") ? "Clear" : "Unavailable";
+    if (on) label = "Detected";
+    if (count) label = `${count} ${count === 1 ? "target" : "targets"}`;
+    const status = `<span id="presence-status" class="summary ${on ? "active" : ""}" aria-live="polite">${label}</span>`;
+    if (!values.length && !count) return "";
+    return `<button class="signals-toggle" data-action="signals" aria-label="Presence signals" aria-describedby="presence-status" aria-expanded="${this.signalsOpen}">
+      ${status}${icon("arrow")}
+    </button>`;
+  }
+
+  private presencePanel(markers: ReturnType<typeof radarPlot>["markers"]) {
     const signals = this.entities.signals.map(({ entity, name }) => {
       const state = this.states[entity];
       const status = state ? (presenceLabels[state.state] ?? "Unknown") : "Not found";
-      const color =
-        state?.state === "on" ? "detected" : state?.state === "off" ? "clear" : "unknown";
-      return `<div class="signal" data-presence="${esc(entity)}">
-        <button class="link" data-more="${esc(entity)}">${esc(name ?? state?.attributes.friendly_name ?? entity)}</button>
-        <span class="signal-state ${color}">${status}</span>
+      const target = markers.find((m) => m.active === entity);
+      return `<div data-presence="${esc(entity)}">
+        <button data-more="${esc(entity)}">${esc(name)}
+          ${target ? `<small>${esc(target.detail)}</small>` : ""}
+        </button>
+        <span class="summary ${state?.state === "on" ? "active" : ""}">${status}</span>
       </div>`;
     });
-    return `<aside class="presence-panel" aria-label="Presence detection signals">
-      <h3>Presence signals</h3>
-      <div class="signal-list" aria-live="polite">${
-        signals.join("") ||
-        '<p class="muted">No presence signals found. Set an entity prefix or presence_entities.</p>'
-      }</div>
-    </aside>`;
+    return `<aside aria-label="Presence detection signals">${signals.join("")}</aside>`;
   }
 
-  private toolbar(zones: ZoneView[], current: ZoneView, enable?: string) {
-    const mode = enable
-      ? `<div class="note">Polygon mode is off.
-      <button data-action="enable-polygons" ${available(this.states[enable]) ? "" : "disabled"}>Enable polygon mode</button>
-    </div>`
-      : "";
+  private zoneBar(zones: ZoneView[], current: ZoneView, canApply: boolean) {
+    const { zone, points, draft, state } = current;
+    const editing = this.mode !== "view";
+    const waiting = draft?.awaiting !== undefined;
+    const conflict = draft && draft.source !== state?.state;
     const options = zones.map(
       ({ zone, draft }, i) =>
-        `<option value="${i}" ${i === this.selected ? "selected" : ""}>${esc(zone.name)} · ${zone.type}${draft ? " •" : ""}</option>`,
+        `<option value="${i}" ${i === this.selected ? "selected" : ""} title="${esc(zone.entity)}">${esc(zone.name)}${draft ? " •" : ""}</option>`,
     );
-    return `${mode}
-      <div class="toolbar">
-        <select aria-label="Zone" data-zone ${this.pending ? "disabled" : ""}>${options.join("")}</select>
-        <button data-action="draw" aria-pressed="${this.drawing}">${this.drawing ? "Finish drawing" : "Draw polygon"}</button>
-        <button data-action="undo" ${current.points.length ? "" : "disabled"}>Undo point</button>
-        <button data-action="reset">Reload</button>
-      </div>
-      <p class="muted" data-edit-hint>${this.drawing ? "Click the map to add vertices, then finish drawing." : "Drag vertices or edit coordinates below."}</p>`;
+    const picker = `<div class="zone-picker ${zone.type}" title="${esc(zone.entity)}">
+      <select data-zone aria-label="Zone" ${this.pending ? "disabled" : ""}>${options.join("")}</select>${icon("arrow")}
+    </div>`;
+    if (!editing)
+      return `<footer>${picker}
+      ${this.applied ? `<span role="status" class="applied">${icon("check")}Applied</span>` : ""}
+      <button class="primary" data-action="edit">${icon("edit")}${points.length ? "Edit zone" : "Draw zone"}</button>
+    </footer>`;
+
+    const busy = waiting || this.pending;
+    return `<footer>
+        ${picker}
+        <button data-action="reset" ${this.pending ? "disabled" : ""}>${waiting || conflict ? "Reload" : "Cancel"}</button>
+        <button class="primary" data-action="save" ${canApply && !busy ? "" : "disabled"}>${busy ? "Applying…" : "Apply"}</button>
+      </footer>
+      <button class="destination" data-more="${esc(zone.entity)}">${esc(zone.entity)}${icon("more")}</button>`;
   }
 
-  private zoneFields({ zone, points }: ZoneView, controls: ReturnType<typeof zoneControls>) {
-    const bounds = this.config.bounds;
-    const entity = esc(zone.entity ?? "Not mapped");
+  private editTools({ points }: ZoneView, controls: ReturnType<typeof zoneControls>) {
+    const drawing = this.mode === "draw";
+    const { enable, error } = controls;
+    const needPoints = drawing && points.length < 3;
+    const guidance = ["Tap the map to add points", "Add 2 more points", "Add 1 more point"][
+      points.length
+    ];
+    return `<div class="tools">
+      <button data-action="draw" ${needPoints ? "disabled" : ""}>${icon("edit")}${drawing ? "Finish drawing" : "Redraw"}</button>
+      ${drawing ? `<button data-action="undo" aria-label="Undo point" title="Undo point" ${points.length ? "" : "disabled"}>${icon("undo")}</button>` : ""}
+      <button data-action="coordinates" aria-expanded="${this.coordinatesOpen}">${icon("coordinates")}Coordinates ${icon("arrow")}</button>
+    </div>
+    ${needPoints ? `<p class="guidance" role="status">${guidance}</p>` : ""}
+    ${
+      enable
+        ? `<div class="mode-note">
+      <span>This switches the device from rectangular to polygon zones.</span>
+      <button data-action="enable-polygons" ${!available(this.states[enable]) ? "disabled" : ""}>Enable polygon mode</button>
+    </div>`
+        : ""
+    }
+    ${error && (!needPoints || error !== controls.shapeError) ? `<p class="error" role="alert">${esc(error)}</p>` : ""}`;
+  }
+
+  private zoneFields(points: Point[]) {
     const rows = points.map(
       ([x, y], i) => `<div class="vertex-row">
       <span>${i + 1}</span>
-      <label><small>X (m)</small><input type="number" step="0.01" aria-label="Vertex ${i + 1} X" data-coordinate="${i},0" value="${x}"></label>
-      <label><small>Y (m)</small><input type="number" step="0.01" aria-label="Vertex ${i + 1} Y" data-coordinate="${i},1" value="${y}"></label>
+      <input type="number" step="0.01" aria-label="Vertex ${i + 1} X" data-coordinate="${i},0" value="${x}">
+      <input type="number" step="0.01" aria-label="Vertex ${i + 1} Y" data-coordinate="${i},1" value="${y}">
       <button data-remove="${i}" aria-label="Remove vertex ${i + 1}">×</button>
     </div>`,
     );
-    return `<div class="write-target" data-write-target>
-        <span class="muted">Device polygon entity</span>
-        <code title="${entity}">${entity}</code>
-        ${zone.entity ? `<button data-more="${entity}">Entity details</button>` : ""}
+    return `<div class="vertex-row"><span>#</span><span>X (m)</span><span>Y (m)</span></div>
+      <div class="vertices">${rows.join("")}</div>`;
+  }
+
+  private exportFields(
+    { points }: ZoneView,
+    controls: ReturnType<typeof zoneControls>,
+    incomplete: boolean,
+  ) {
+    return `<div class="export">
+        <span>${points.length}/${NATIVE_LIMIT} vertices</span>
+        <button data-action="export" ${controls.shapeError || incomplete ? "disabled" : ""}>Export points</button>
       </div>
-      <div class="legend">
-        <span>X ${bounds.x_min} to ${bounds.x_max} m · Y ${bounds.y_min} to ${bounds.y_max} m</span>
-        <span>${points.length}/${controls.limit} vertices</span>
-      </div>
-      <div class="vertices">${rows.join("")}</div>
-      <div class="toolbar">
-        <button data-action="export" ${controls.invalid ? "disabled" : ""}>Export points & zone</button>
-        <button class="primary" data-action="save" ${controls.write && !this.pending ? "" : "disabled"}>${this.pending ? "Writing…" : "Write polygon"}</button>
-      </div>
-      ${controls.error ? `<p class="error" role="alert" data-write-reason>${esc(controls.error)}</p>` : ""}
       ${
         this.exported
-          ? `<label><small>Points (metres)</small><textarea readonly rows="4">${esc(this.exported)}</textarea></label>
-        <label><small>Zone configuration (copy into the editor's zones array; includes its type)</small><textarea readonly rows="5">${esc(JSON.stringify({ ...zone, points }, null, 2))}</textarea></label>`
+          ? `<label>Points (metres)<textarea readonly rows="4">${esc(this.exported)}</textarea></label>`
           : ""
       }`;
   }
@@ -263,12 +380,7 @@ export class EverythingPresenceCard extends HTMLElement {
     if (!this.ha || !this.current) return;
     // Check the latest reported state again before sending a service call.
     const view = syncZone(this.current.zone, this.states, this.drafts);
-    const { enable, write } = zoneControls(
-      view,
-      this.config.bounds,
-      this.entities.mode,
-      this.states,
-    );
+    const { enable, write } = zoneControls(view, this.map.bounds, this.entities.mode, this.states);
     try {
       let call: ServiceCall;
       if (action === "save") {
@@ -294,6 +406,11 @@ export class EverythingPresenceCard extends HTMLElement {
 
   private handleClick({ target }: Event) {
     if (!(target instanceof Element) || this.pending) return;
+    if (target instanceof SVGElement && target.closest("svg[data-map]") && this.mode !== "draw") {
+      const index = target.closest("[data-zone-index]")?.getAttribute("data-zone-index");
+      if (index != null && Number(index) !== this.selected) this.selectZone(Number(index));
+      return;
+    }
     const button = target.closest("button");
     if (!button || button.disabled) return;
     const { more, remove, action } = button.dataset;
@@ -307,19 +424,34 @@ export class EverythingPresenceCard extends HTMLElement {
       );
       return;
     }
+    if (action === "signals") {
+      this.signalsOpen = !this.signalsOpen;
+      this.render();
+      return;
+    }
     if (!this.current) return;
     const { zone, points, draft } = this.current;
+    if (draft?.awaiting !== undefined && action !== "reset") return;
     switch (action) {
       case "save":
       case "enable-polygons":
         void this.submit(action);
         return;
+      case "edit":
+        this.mode = points.length ? "edit" : "draw";
+        this.applied = false;
+        break;
+      case "coordinates":
+        this.coordinatesOpen = !this.coordinatesOpen;
+        break;
       case "draw":
-        if (!this.drawing) {
+        if (this.mode === "draw") {
+          this.mode = "edit";
+        } else {
           if (points.length && !window.confirm("Replace the current polygon draft?")) return;
           this.edit([]);
+          this.mode = "draw";
         }
-        this.drawing = !this.drawing;
         break;
       case "undo":
         this.edit(points.slice(0, -1));
@@ -339,12 +471,8 @@ export class EverythingPresenceCard extends HTMLElement {
     this.render();
   }
 
-  private handleChange({ target }: Event) {
+  private handleInput({ target }: Event) {
     if (this.pending) return;
-    if (target instanceof HTMLSelectElement && target.hasAttribute("data-zone")) {
-      this.selectZone(Number(target.value));
-      return;
-    }
     if (!(target instanceof HTMLInputElement) || !target.dataset.coordinate || !this.current)
       return;
     const [index, axis] = target.dataset.coordinate.split(",").map(Number);
@@ -358,10 +486,10 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   private mapPoint(event: PointerEvent): Point | undefined {
-    const matrix = this.root.querySelector("svg")?.getScreenCTM();
+    const matrix = this.root.querySelector<SVGSVGElement>("svg[data-map]")?.getScreenCTM();
     if (!matrix) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    const b = this.config.bounds;
+    const b = this.map.bounds;
     const { scale } = mapProjection(b);
     const clamp = (n: number, min: number, max: number) =>
       Number(Math.max(min, Math.min(max, n)).toFixed(2));
@@ -375,21 +503,24 @@ export class EverythingPresenceCard extends HTMLElement {
     if (
       this.pending ||
       !this.current ||
+      this.mode === "view" ||
+      this.current.draft?.awaiting !== undefined ||
       event.button !== 0 ||
       !(event.target instanceof SVGElement)
     )
       return;
-    const svg = event.target.closest("svg");
+    const svg = event.target.closest<SVGSVGElement>("svg[data-map]");
     if (!svg) return;
-    if (this.drawing) {
-      const { zone, points } = this.current;
-      const point = this.mapPoint(event);
-      if (point && points.length < polygonLimit(zone)) this.edit([...points, point]);
-      this.render();
-    } else if (event.target.dataset.vertex !== undefined) {
-      this.drag = { vertex: Number(event.target.dataset.vertex), pointer: event.pointerId };
+    const vertex = event.target.closest("[data-vertex]")?.getAttribute("data-vertex");
+    if (vertex != null) {
+      this.drag = { vertex: Number(vertex), pointer: event.pointerId };
       svg.setPointerCapture(event.pointerId);
       event.preventDefault();
+    } else if (this.mode === "draw") {
+      const { points } = this.current;
+      const point = this.mapPoint(event);
+      if (point && points.length < NATIVE_LIMIT) this.edit([...points, point]);
+      this.render();
     }
   }
 
@@ -403,10 +534,13 @@ export class EverythingPresenceCard extends HTMLElement {
     this.edit(points);
 
     // Keep the captured SVG in the DOM until pointerup.
-    const projection = mapProjection(this.config.bounds);
-    const circle = this.root.querySelector(`[data-vertex="${vertex}"]`);
-    circle?.setAttribute("cx", String(projection.sx(point[0])));
-    circle?.setAttribute("cy", String(projection.sy(point[1])));
+    const projection = mapProjection(this.map.bounds);
+    this.root
+      .querySelector(`[data-vertex="${vertex}"]`)
+      ?.setAttribute(
+        "transform",
+        `translate(${projection.sx(point[0])} ${projection.sy(point[1])})`,
+      );
     this.root
       .querySelector("[data-selected-zone]")
       ?.setAttribute("points", vertices(points, projection));

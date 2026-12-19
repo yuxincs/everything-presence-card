@@ -1,105 +1,95 @@
-import { defaultBounds, defaultCoverage, validateConfig } from "./config.ts";
+import { defaultTitle, normalizeConfig } from "./config.ts";
+import { entityPrefixes } from "./discovery.ts";
 import { errorMessage, esc } from "./dom.ts";
 import { editorStyles } from "./styles.ts";
 import type { CardConfig, HomeAssistant } from "./types.ts";
 
-function json(value: unknown) {
-  return esc(JSON.stringify(value, null, 2));
-}
-
-function readField(key: string, value: string): unknown {
-  if (key === "entities") return value.split(/[\s,]+/).filter(Boolean);
-  if (key === "title" || key === "entity_prefix") return value;
-  return JSON.parse(value);
-}
-
 export class EverythingPresenceCardEditor extends HTMLElement {
   private readonly root = this.attachShadow({ mode: "open" });
+  private readonly titleInput = document.createElement("input");
+  private readonly prefixInput = document.createElement("input");
+  private readonly suggestions = document.createElement("datalist");
+  private readonly error = document.createElement("p");
   private config: CardConfig = {};
-  hass?: HomeAssistant;
 
   constructor() {
     super();
-    this.root.addEventListener("change", ({ target }) => {
-      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
-      const key = target.dataset.key;
-      const alert = this.root.querySelector('[role="alert"]');
-      if (!key || !alert) return;
-      try {
-        const next: unknown = {
-          ...structuredClone(this.config),
-          [key]: readField(key, target.value),
-        };
-        validateConfig(next);
-        this.config = next;
-        alert.textContent = "";
-        this.dispatchEvent(
-          new CustomEvent("config-changed", {
-            bubbles: true,
-            composed: true,
-            detail: { config: next },
-          }),
-        );
-      } catch (error) {
-        alert.textContent = errorMessage(error);
-      }
-    });
+    this.root.innerHTML = `<style>${editorStyles}</style>`;
+    this.prefixInput.placeholder = "living_room";
+    this.prefixInput.autocapitalize = "none";
+    this.prefixInput.spellcheck = false;
+    this.prefixInput.setAttribute("list", "prefixes");
+    this.prefixInput.addEventListener("input", () => this.validatePrefix());
+    this.suggestions.id = "prefixes";
+    this.error.className = "error";
+    this.error.setAttribute("role", "alert");
+    this.root.append(
+      label("Title", this.titleInput),
+      label("Entity prefix", this.prefixInput),
+      this.suggestions,
+      this.error,
+    );
+    this.root.addEventListener("change", () => this.save());
   }
 
-  setConfig(value: CardConfig) {
-    const config = structuredClone(value);
-    this.config = config;
-    const zones = config.zones ?? [{ name: "Zone 1", points: [] }];
-
-    this.root.innerHTML = `
-      <style>${editorStyles}</style>
-      <p>Choose an entity prefix, or paste the entity IDs you want to expose. Enable disabled
-        configuration entities on the Home Assistant device page first.</p>
-      <label>Title<input data-key="title" value="${esc(config.title)}"></label>
-      <label>Entity prefix (without the domain)
-        <input data-key="entity_prefix" value="${esc(config.entity_prefix)}">
-      </label>
-      <label>Additional entity IDs (one per line)
-        <textarea rows="3" data-key="entities">${esc((config.entities ?? []).join("\n"))}</textarea>
-      </label>
-      <label>Zones (JSON)
-        <textarea aria-label="Zones JSON" rows="8" data-key="zones">${json(zones)}</textarea>
-        <small>Each zone: name, type (detection/exclusion), optional text/input_text entity, format
-          (native/json), points: [[x,y],…], Map points use metres. Native Lite/Pro entities
-          are discovered by prefix and use x:y;x:y in mm, up to 20 vertices. Set
-          format:"native" for renamed native entities; custom JSON entities use format:"json".
-          Empty device slots are assigned automatically. Exclusions map to firmware exclusion
-          slots.</small>
-      </label>
-      <label>Map bounds (metres, JSON)
-        <textarea rows="5" data-key="bounds">${json(config.bounds ?? defaultBounds)}</textarea>
-      </label>
-      <label>Radar coverage (schematic, JSON)
-        <textarea rows="5" data-key="radar">${json(config.radar ?? defaultCoverage)}</textarea>
-        <small>fov:"auto" uses nominal 120° for Lite/Pro tracking; a number sets a manual full
-          angle. heading 0 points up (+Y), 90 right (+X). Cone range follows Max Distance
-          automatically (m/cm/mm); range is the manual fallback. Set range_entity to override
-          discovery, e.g. "number.living_room_max_distance". On Pro use its tracking range for
-          the tracking cone. The cone follows the firmware installation-angle entity; set
-          angle_entity for a renamed ID or follow_installation_angle:false to opt out. heading
-          adds an offset. Reported dots are not rotated again.</small>
-      </label>
-      <label>Live targets (JSON)
-        <textarea rows="4" data-key="targets">${json(config.targets ?? null)}</textarea>
-        <small>X/Y dots:
-          [{"x":"sensor.target_x","y":"sensor.target_y","active":"binary_sensor.target_present","scale":0.001}].
-          Distance arcs:
-          [{"distance":"sensor.target_distance","active":"binary_sensor.mmwave","scale":1}].
-          Use null or omit targets for automatic Lite/Pro X/Y discovery (or EP1 distance
-          arcs); [] disables it. Per-target active reporting is required for discovered dots.
-          Scale 1 = metres, 0.001 = mm.</small>
-      </label>
-      <label>Presence signals (JSON; omit for automatic discovery)
-        <textarea rows="4" data-key="presence_entities">${json(config.presence_entities ?? null)}</textarea>
-        <small>Use null for automatic discovery, [] to hide signals, or
-          [{"entity":"binary_sensor.room_occupancy","name":"Overall occupancy"}].</small>
-      </label>
-      <p class="error" role="alert"></p>
-    `;
+  set hass(hass: HomeAssistant) {
+    const options = entityPrefixes(hass.states)
+      .map((prefix) => `<option value="${esc(prefix)}"></option>`)
+      .join("");
+    if (this.suggestions.innerHTML !== options) this.suggestions.innerHTML = options;
   }
+
+  setConfig(config: CardConfig) {
+    // Preserve Home Assistant's layout and visibility settings on edits.
+    const next: Record<string, unknown> = { ...config };
+    for (const key of [
+      "zones",
+      "entities",
+      "bounds",
+      "radar",
+      "targets",
+      "presence_entities",
+      "polygon_mode_entity",
+    ])
+      delete next[key];
+    this.config = next;
+    this.titleInput.value = config.title ?? "";
+    this.prefixInput.value = config.entity_prefix ?? "";
+    this.titleInput.placeholder = defaultTitle(this.prefixInput.value);
+    this.validatePrefix();
+  }
+
+  private validatePrefix() {
+    try {
+      normalizeConfig({ entity_prefix: this.prefixInput.value.trim() });
+      this.prefixInput.removeAttribute("aria-invalid");
+      this.error.textContent = "";
+    } catch (error) {
+      this.prefixInput.setAttribute("aria-invalid", "true");
+      this.error.textContent = errorMessage(error);
+    }
+  }
+
+  private save() {
+    if (this.error.textContent) return;
+    const title = this.titleInput.value.trim();
+    const entity_prefix = this.prefixInput.value.trim();
+    const config: CardConfig = { ...this.config, title, entity_prefix };
+    if (!title) delete config.title;
+    if (!entity_prefix) delete config.entity_prefix;
+    this.setConfig(config);
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        bubbles: true,
+        composed: true,
+        detail: { config },
+      }),
+    );
+  }
+}
+
+function label(text: string, input: HTMLInputElement) {
+  const label = document.createElement("label");
+  label.append(text, input);
+  return label;
 }

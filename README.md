@@ -4,7 +4,7 @@
 
 A Home Assistant dashboard card for Everything Presence sensors. See live presence signals, plot up to three automatically discovered Lite or Pro targets, and draw detection and exclusion zones. An Everything Presence One (EP1) distance reading appears as an arc because it has no bearing.
 
-<img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="480" alt="Living room preview with two tracked targets, green detection zones, a dashed red exclusion zone and editable coordinates" />
+<img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="480" alt="Living room radar with two numbered targets, Sofa and Desk detection zones and a striped Fan exclusion zone" />
 
 ## Install
 
@@ -28,7 +28,7 @@ If you manage resources in YAML, use `/hacsfiles/everything-presence-card/everyt
 
 ## Add the card
 
-Edit a dashboard, choose **Add card → Everything Presence**, and enter the entity prefix. For example, if a sensor is named `sensor.living_room_target_1_x`, its prefix is `living_room`. You can also paste this into a manual card.
+In dashboard edit mode, choose **Add card → Everything Presence** or **Edit** on an existing card. Home Assistant opens a separate editor with two fields. Select or type the **Entity prefix** shared by your sensor’s entities. For example, use `living_room` for `sensor.living_room_target_1_x`. **Title** is optional and defaults to a readable version of the prefix. Choose **Save** to return to the radar.
 
 ```yaml
 type: custom:everything-presence-card
@@ -36,55 +36,20 @@ title: Living room
 entity_prefix: living_room
 ```
 
-The card looks for matching target coordinates, active signals, distance, installation angle, detection range and polygon slots. Discovered X/Y targets need both coordinates in `m`, `cm` or `mm` and an active signal that is on. If no X/Y targets are found, the card looks for the EP1 mmWave distance and presence entities.
+The card discovers presence signals, targets, radar range, installation angle and polygon zones from the prefix. Enable the corresponding entities on the device in Home Assistant. X/Y tracking needs both coordinates in metres, centimetres or millimetres and an active target signal.
 
-### Map renamed entities
+When updating an older card, check the prefix before saving. The editor removes retired card settings on save. Zones stored on the sensor stay intact.
 
-Use explicit IDs for entities that don't share a prefix. Replace these examples with IDs from **Developer tools → States**. The visual editor accepts JSON for the structured fields.
-
-```yaml
-type: custom:everything-presence-card
-title: Office
-presence_entities:
-  - entity: binary_sensor.office_occupied
-    name: Occupancy
-targets:
-  - x: sensor.desk_x
-    y: sensor.desk_y
-    active: binary_sensor.desk_active
-    scale: 0.001
-bounds: { x_min: -4, x_max: 4, y_min: 0, y_max: 6 }
-radar:
-  range_entity: number.office_tracking_range
-  angle_entity: number.office_installation_angle
-polygon_mode_entity: switch.office_polygon_mode
-zones:
-  - name: Desk
-    entity: text.office_polygon_zone_1
-  - name: Fan
-    type: exclusion
-    entity: text.office_fan
-    format: native
-```
-
-| Option                | Behavior                                                                                                                                                                                                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `targets`             | Use `x` and `y`, or `distance` alone. If set, `active` must be on for the target to appear. Set `scale` to `1` for metres (default), `0.01` for centimetres or `0.001` for millimetres. Use `[]` to disable target discovery.                                     |
-| `presence_entities`   | Override automatic signals with a list of binary sensor or input boolean IDs, or objects with `entity` and `name`.                                                                                                                                                |
-| `bounds`              | Map limits in metres. Defaults to X from −8 to 8 and Y from 0 to 8.                                                                                                                                                                                               |
-| `radar`               | The sensor starts at `x: 0`, `y: 0`. A `heading` of 0° points up and 90° points right. The schematic cone follows the installation angle unless `follow_installation_angle: false`. The default `range` fallback is 8 m. Set `fov` in degrees to override `auto`. |
-| `zones`               | Each zone needs a `name`. Set `type` to `detection` or `exclusion`. Supply `points` as `[x, y]` pairs in metres for a draft.                                                                                                                                      |
-| `polygon_mode_entity` | Override the automatically discovered switch for native polygons.                                                                                                                                                                                                 |
+The radar shows numbered targets, zone names and a one-metre grid. Stripes mark exclusion zones. Tap the status at the top right for individual presence signals and exact target readings.
 
 ### Edit a zone
 
-1. Select a zone and choose **Draw polygon**, or drag a vertex or edit its coordinates. Use at least three distinct points and keep edges from crossing.
-2. Check **Device polygon entity**. The card can assign a draft to an empty matching slot. If you only want the coordinates, choose **Export points & zone**.
-3. On supported firmware, **Enable polygon mode** switches the device from rectangular to polygon zones. Choose **Write polygon** to send the draft. The dot next to the zone name clears when Home Assistant reports the written coordinates.
+1. Tap a zone on the radar or choose one below the map. The dropdown also lists empty slots.
+2. Choose **Edit zone** to drag a corner, or **Draw zone** to start an empty zone. Tap at least three distinct points and keep the edges from crossing. **Redraw** replaces an existing shape.
+3. Check the destination entity below the controls. If needed, **Enable polygon mode** switches the sensor from rectangular to polygon zones.
+4. Choose **Apply**. The dot beside the zone name clears and **Applied** appears when Home Assistant reports the saved coordinates.
 
-Native slots include `text.<prefix>_polygon_zone_1` through `_4` and `text.<prefix>_polygon_exclusion_1` through `_2`. The card converts metres to integer millimetres and allows up to 20 native vertices. Use `format: native` for renamed firmware slots. For a custom `input_text` helper, use `format: json` and initialize its value to `[]`. Writing to a helper only updates that helper.
-
-If the device changes while you edit, the card blocks the write. Export your draft before choosing **Reload** to read the new device state.
+Open **Coordinates** to enter exact values in metres. The device accepts up to 20 vertices per zone. If the device changes while you edit, the card blocks the write. Choose **Export points** to copy your draft before using **Reload** to read the new device state.
 
 ## Development
 

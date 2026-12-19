@@ -1,46 +1,24 @@
-import { available } from "./home-assistant.ts";
-import type {
-  Bounds,
-  EntityState,
-  Point,
-  PolygonFormat,
-  Radar,
-  ZoneConfig,
-  ZoneType,
-} from "./types.ts";
+import type { Bounds, Point, PolygonFormat, Radar, ZoneType } from "./types.ts";
 
 const EPS = 1e-8;
-const NATIVE_LIMIT = 20;
+export const NATIVE_LIMIT = 20;
 const JSON_LIMIT = 256;
 
-export function nativePolygonSlot(entity?: string): { type: ZoneType; slot: number } | null {
-  const match = /^text\..*_(?:polygon|poly)_(zone|exclusion)_([1-4])$/.exec(entity ?? "");
-  if (!match) return null;
-  const slot = Number(match[2]);
-  const type = match[1] === "exclusion" ? "exclusion" : "detection";
-  if (type === "exclusion" && slot > 2) return null;
-  return { type, slot };
-}
+// Match the full device prefix so e.g. "office" cannot claim "office_desk".
+export const polygonEntityPattern =
+  /^text\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_)?(?:poly|polygon)_(zone_[1-4]|exclusion_[12])$/;
 
-export function polygonFormat(zone?: ZoneConfig): PolygonFormat {
-  return zone?.format ?? (nativePolygonSlot(zone?.entity) ? "native" : "json");
-}
-
-export function polygonLimit(zone?: ZoneConfig): number {
-  return polygonFormat(zone) === "native"
-    ? Math.min(zone?.max_vertices ?? NATIVE_LIMIT, NATIVE_LIMIT)
-    : Math.min(zone?.max_vertices ?? 32, JSON_LIMIT);
-}
-
-// Home Assistant can report an uninitialized native text slot as unknown.
-// An unavailable slot must never be treated as empty.
-export function polygonAvailable(zone: ZoneConfig | undefined, state: EntityState | undefined) {
-  return available(state) || (polygonFormat(zone) === "native" && state?.state === "unknown");
-}
-
-export function reportedPolygon(zone: ZoneConfig | undefined, state: EntityState): Point[] {
-  const format = polygonFormat(zone);
-  return format === "native" && state.state === "unknown" ? [] : decodePolygon(state.state, format);
+export function nativePolygonSlot(
+  entity?: string,
+  prefix?: string,
+): { type: ZoneType; slot: number } | null {
+  const match = polygonEntityPattern.exec(entity ?? "");
+  const suffix = match?.[2];
+  if (!suffix || (prefix !== undefined && match?.[1] !== prefix)) return null;
+  return {
+    type: suffix.startsWith("exclusion") ? "exclusion" : "detection",
+    slot: Number(suffix.at(-1)),
+  };
 }
 
 function isArray(value: unknown): value is unknown[] {

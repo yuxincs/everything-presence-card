@@ -7,6 +7,8 @@ type States = HomeAssistant["states"];
 declare global {
   interface Window {
     homeAssistant: {
+      config: CardConfig;
+      setEditing(open: boolean): void;
       report(changes: States): void;
       calls: ServiceCall[];
       moreInfo?: string;
@@ -58,17 +60,16 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
     }
 
     const card = document.createElement(type);
-    const editor = edit ? Card.getConfigElement() : undefined;
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-label", "Edit card");
+    let editor: ReturnType<typeof Card.getConfigElement> | undefined;
     const initial = config ?? Card.getStubConfig();
     card.setConfig(initial);
-    if (editor) {
-      editor.setConfig(initial);
-      document.body.addEventListener("config-changed", (event) =>
-        card.setConfig(event.detail.config),
-      );
-      document.body.append(editor);
-    }
-    document.body.append(card);
+    dialog.addEventListener("config-changed", (event) => {
+      window.homeAssistant.config = event.detail.config;
+      card.setConfig(event.detail.config);
+    });
+    document.body.append(card, dialog);
     document.body.addEventListener("hass-more-info", (event) => {
       window.homeAssistant.moreInfo = event.detail.entityId;
     });
@@ -86,7 +87,24 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
     }
 
     window.homeAssistant = {
+      config: initial,
       calls: [],
+      setEditing(open) {
+        if (open === !!editor) return;
+        if (open) {
+          editor = Card.getConfigElement();
+          editor.setConfig(this.config);
+          editor.hass = { states, callService };
+          // The dashboard hosts the settings alongside a separate card preview.
+          dialog.append(editor, card);
+          dialog.showModal();
+        } else {
+          dialog.close();
+          editor?.remove();
+          editor = undefined;
+          document.body.prepend(card);
+        }
+      },
       report(changes) {
         states = { ...states, ...changes };
         const hass = { states, callService };
@@ -95,9 +113,13 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
       },
     };
     window.homeAssistant.report({});
+    if (edit) window.homeAssistant.setEditing(true);
   }, dashboard);
 
   return {
+    config: () => page.evaluate(() => window.homeAssistant.config),
+    setEditing: (open: boolean) =>
+      page.evaluate((value) => window.homeAssistant.setEditing(value), open),
     report: (changes: States) =>
       page.evaluate((patch) => window.homeAssistant.report(patch), changes),
     calls: () => page.evaluate(() => window.homeAssistant.calls),

@@ -1,0 +1,19 @@
+{
+  "signals": {
+    "binary_sensor.everything_presence_one_mmwave": { "state": "on", "attributes": {} },
+    "binary_sensor.everything_presence_one_occupancy": { "state": "off", "attributes": {} },
+    "binary_sensor.everything_presence_one_pir": { "state": "off", "attributes": {} },
+    "number.everything_presence_one_mmwave_max_distance": {
+      "state": "12.0",
+      "attributes": { "min": 0, "max": 25, "step": 0.1, "unit_of_measurement": "m" }
+    }
+  },
+  "distance": {
+    "binary_sensor.everything_presence_one_mmwave": { "state": "on", "attributes": {} },
+    "binary_sensor.everything_presence_one_occupancy": { "state": "on", "attributes": {} },
+    "sensor.everything_presence_one_mmwave_target_distance": {
+      "state": "2.73",
+      "attributes": { "unit_of_measurement": "m" }
+    }
+  }
+}

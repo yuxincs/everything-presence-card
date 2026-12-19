@@ -1,0 +1,34 @@
+{
+  "clear": {
+    "binary_sensor.everything_presence_lite_target_1_active": { "state": "off", "attributes": {} },
+    "sensor.everything_presence_lite_target_1_x": {
+      "state": "0",
+      "attributes": { "unit_of_measurement": "mm" }
+    },
+    "sensor.everything_presence_lite_target_1_y": {
+      "state": "0",
+      "attributes": { "unit_of_measurement": "mm" }
+    }
+  },
+  "detected": {
+    "binary_sensor.everything_presence_lite_target_1_active": { "state": "on", "attributes": {} },
+    "sensor.everything_presence_lite_target_1_x": {
+      "state": "-3429",
+      "attributes": { "unit_of_measurement": "mm" }
+    },
+    "sensor.everything_presence_lite_target_1_y": {
+      "state": "4264",
+      "attributes": { "unit_of_measurement": "mm" }
+    }
+  },
+  "moved": {
+    "sensor.everything_presence_lite_target_1_x": {
+      "state": "-3336",
+      "attributes": { "unit_of_measurement": "mm" }
+    },
+    "sensor.everything_presence_lite_target_1_y": {
+      "state": "4338",
+      "attributes": { "unit_of_measurement": "mm" }
+    }
+  }
+}

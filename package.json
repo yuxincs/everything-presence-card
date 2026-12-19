@@ -12,22 +12,22 @@
   "scripts": {
     "build": "npm run typecheck && node scripts/build.ts",
     "dev": "node scripts/preview.ts",
+    "screenshot": "node scripts/screenshot.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pretest": "npm run build",
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "playwright test",
     "check": "npm run lint && npm run format:check && npm test",
     "version": "npm run build && git add -- dist/everything-presence-card.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/jsdom": "^30.0.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
-    "jsdom": "^31.3.0",
     "prettier": "3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0"

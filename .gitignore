@@ -2,6 +2,9 @@ node_modules/
 dist/*
 !dist/everything-presence-card.js
 coverage/
+test-results/
+playwright-report/
+_site/
 .eslintcache
 *.log
 .DS_Store

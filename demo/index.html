@@ -8,14 +8,67 @@
       body {
         color-scheme: dark;
         background: #0c131d;
+        color: #e7edf4;
+        font: 14px system-ui;
         margin: 0 auto;
         max-width: 780px;
         padding: 20px;
+      }
+      button {
+        background: transparent;
+        color: #76e6d2;
+        font: inherit;
+        font-weight: 600;
+        padding: 10px 14px;
+        border: 0;
+        border-radius: 9px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #ffffff10;
+      }
+      #edit {
+        display: block;
+        margin: 0 0 8px auto;
+      }
+      dialog {
+        width: min(340px, 100% - 80px);
+        color: inherit;
+        background: #12202c;
+        border: 1px solid #2b3d4e;
+        border-radius: 18px;
+        padding: 20px;
+      }
+      dialog::backdrop {
+        background: #030911aa;
+      }
+      h2 {
+        margin: 0;
+        font-size: 18px;
+      }
+      footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      button[value="save"] {
+        background: #66e3cb;
+        color: #072723;
       }
     </style>
     <script type="module" src="./demo.js"></script>
   </head>
   <body>
+    <button id="edit" aria-haspopup="dialog">Edit</button>
     <everything-presence-card></everything-presence-card>
+    <dialog aria-labelledby="edit-heading">
+      <h2 id="edit-heading">Edit card</h2>
+      <form method="dialog">
+        <footer>
+          <button value="cancel" formnovalidate>Cancel</button>
+          <button value="save">Save</button>
+        </footer>
+      </form>
+    </dialog>
   </body>
 </html>

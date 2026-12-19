@@ -70,6 +70,12 @@ export class EverythingPresenceCardEditor extends HTMLElement {
     }
   }
 
+  reportValidity() {
+    if (!this.error.textContent) return true;
+    this.prefixInput.focus();
+    return false;
+  }
+
   private save() {
     if (this.error.textContent) return;
     const title = this.titleInput.value.trim();

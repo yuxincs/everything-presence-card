@@ -62,7 +62,7 @@ npm run check
 npm run dev
 ```
 
-Open [the local preview](http://127.0.0.1:8124/) to work with sample entities. Refresh the page to see source changes and reset any simulated writes.
+Open [the local preview](http://127.0.0.1:8124/) to work with sample entities. Choose **Edit** above the card to open the simulated dashboard dialog. Refresh the page to see source changes and reset any simulated writes.
 
 Edit [the card source](src/everything-presence-card.ts) and the modules in `src/`. Run `npm run build` to generate `dist/everything-presence-card.js` locally. Git ignores `dist/`.
 

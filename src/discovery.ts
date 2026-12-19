@@ -1,15 +1,16 @@
 import { nativePolygonSlot, polygonFormat } from "./geometry.ts";
 import { unitScale } from "./home-assistant.ts";
 import type {
-  HomeAssistant,
   NormalizedConfig,
   PresenceSignal,
   Scale,
+  States,
   TargetConfig,
   ZoneType,
 } from "./types.ts";
 
-type States = HomeAssistant["states"];
+export type Entities = ReturnType<typeof discover>;
+
 type Target = TargetConfig & {
   slot?: number;
   xScale?: Scale;
@@ -25,17 +26,11 @@ interface NativeSlot {
   name: string;
 }
 
-function nativeSlots(config: NormalizedConfig, states: States): NativeSlot[] {
-  const prefix = config.entity_prefix;
+function nativeSlots(config: NormalizedConfig, deviceIds: string[]): NativeSlot[] {
   const configured = config.zones.flatMap((z) =>
     z.entity && polygonFormat(z) === "native" ? [z.entity] : [],
   );
-  const ids = new Set([
-    ...configured,
-    ...Object.keys(states).filter(
-      (id) => prefix && id.startsWith(`text.${prefix}_`) && nativePolygonSlot(id),
-    ),
-  ]);
+  const ids = new Set([...configured, ...deviceIds.filter((id) => nativePolygonSlot(id))]);
   return [...ids]
     .map((entity): NativeSlot => {
       const configuredZone = config.zones.find((z) => z.entity === entity);
@@ -148,7 +143,10 @@ export function discover(config: NormalizedConfig, states: States) {
     return suffixes.map((s) => `${domain}.${prefix}_${s}`).find((id) => states[id]);
   }
 
-  const slots = nativeSlots(config, states);
+  const deviceIds = prefix
+    ? Object.keys(states).filter((id) => id.split(".")[1]?.startsWith(`${prefix}_`))
+    : [];
+  const slots = nativeSlots(config, deviceIds);
   const targets = targetsFor(config, states);
   const signals = presenceSignals(config, states, targets);
   const mode =
@@ -183,7 +181,7 @@ export function discover(config: NormalizedConfig, states: States) {
     : undefined;
   const watched = [
     ...(config.entities ?? []),
-    ...Object.keys(states).filter((id) => prefix && id.split(".")[1]?.startsWith(`${prefix}_`)),
+    ...deviceIds,
     ...config.zones.map((z) => z.entity),
     range,
     angle,

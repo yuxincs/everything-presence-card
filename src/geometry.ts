@@ -156,15 +156,20 @@ export function validatePolygon(points: Point[], bounds?: Bounds, maxVertices = 
   return Math.abs(area) < EPS ? "Polygon must have a nonzero area." : null;
 }
 
+// Both SVG rendering and pointer input use the same padded plot.
+export const MAP_WIDTH = 400;
+export const MAP_PADDING = 24;
+export const PLOT_WIDTH = MAP_WIDTH - 2 * MAP_PADDING;
+
 export function mapProjection(b: Bounds) {
-  const scale = 352 / (b.x_max - b.x_min);
+  const scale = PLOT_WIDTH / (b.x_max - b.x_min);
   const height = (b.y_max - b.y_min) * scale;
   return {
     scale,
     height,
-    viewHeight: height + 48,
-    sx: (x: number) => 24 + (x - b.x_min) * scale,
-    sy: (y: number) => 24 + (b.y_max - y) * scale,
+    viewHeight: height + 2 * MAP_PADDING,
+    sx: (x: number) => MAP_PADDING + (x - b.x_min) * scale,
+    sy: (y: number) => MAP_PADDING + (b.y_max - y) * scale,
   };
 }
 

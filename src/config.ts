@@ -1,15 +1,9 @@
 import { isPoint, nativePolygonSlot, polygonLimit, validatePolygon } from "./geometry.ts";
 import type { Bounds, CardConfig, NormalizedConfig, RadarConfig, ZoneConfig } from "./types.ts";
 
-const defaultBounds: Bounds = { x_min: -8, x_max: 8, y_min: 0, y_max: 8 };
-const defaultRadar: RadarConfig = {
-  x: 0,
-  y: 0,
-  heading: 0,
-  fov: "auto",
-  range: 8,
-  follow_installation_angle: true,
-};
+export const defaultBounds: Bounds = { x_min: -8, x_max: 8, y_min: 0, y_max: 8 };
+export const defaultCoverage = { x: 0, y: 0, heading: 0, fov: "auto", range: 8 } as const;
+const defaultRadar: RadarConfig = { ...defaultCoverage, follow_installation_angle: true };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

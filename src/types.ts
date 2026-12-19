@@ -59,11 +59,13 @@ export interface CardConfig {
   presence_entities?: (string | PresenceSignal)[] | null;
 }
 
+export type Zone = ZoneConfig & { type: ZoneType };
+
 export interface NormalizedConfig extends CardConfig {
   title: string;
   bounds: Bounds;
   radar: RadarConfig;
-  zones: (ZoneConfig & { type: ZoneType })[];
+  zones: Zone[];
 }
 
 // Only the state attributes the card consumes are part of this contract.
@@ -87,7 +89,9 @@ export type ServiceCall =
   | ["button" | "input_button", "press", { entity_id: string }]
   | ["text" | "input_text", "set_value", { entity_id: string; value: string }];
 
+export type States = Record<string, EntityState>;
+
 export interface HomeAssistant {
-  states: Record<string, EntityState>;
+  states: States;
   callService(...args: ServiceCall): void | Promise<unknown>;
 }

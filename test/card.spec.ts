@@ -44,6 +44,27 @@ test("a Lite target appears, moves and clears as device readings arrive", async 
   expect(await ha.calls()).toEqual([]);
 });
 
+test("explicit coordinates still update outside the device prefix", async ({ page }) => {
+  const ha = await openDashboard(page, {
+    config: {
+      entity_prefix: "office",
+      targets: [
+        {
+          name: "Desk",
+          x: "sensor.everything_presence_lite_target_1_x",
+          y: "sensor.everything_presence_lite_target_1_y",
+          scale: 0.001,
+        },
+      ],
+    },
+    states: lite.detected,
+  });
+  const radar = page.getByRole("img");
+  await expect(radar).toHaveAccessibleDescription("Desk: X -3.429, Y 4.264 m");
+  await ha.report(lite.moved);
+  await expect(radar).toHaveAccessibleDescription("Desk: X -3.336, Y 4.338 m");
+});
+
 test("the One shows separate occupancy, mmWave and PIR readings and the configured range", async ({
   page,
 }) => {
@@ -104,6 +125,61 @@ test("the dashboard editor keeps the last valid configuration and updates the pr
 const mode = "switch.everything_presence_lite_polygon_mode";
 const slot = "text.everything_presence_lite_polygon_zone_2";
 const entityState = (state: string) => ({ state, attributes: {} });
+
+test("a helper write is confirmed while another zone has unsaved edits", async ({ page }) => {
+  const helper = "input_text.office_zone";
+  const ha = await openDashboard(page, {
+    config: { ...liteConfig, zones: [{ name: "Helper", entity: helper }] },
+    states: {
+      ...lite.clear,
+      [helper]: entityState("[[0,1],[1,1],[0,3]]"),
+      [slot]: entityState("0:1000;1000:1000;0:3000"),
+    },
+  });
+  const zones = page.getByRole("combobox", { name: "Zone" });
+  const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
+  const write = page.getByRole("button", { name: "Write polygon" });
+  await change(x, "2.5");
+  await write.click();
+  const value = "[[0,1],[2.5,1],[0,3]]";
+  await zones.selectOption({ label: "Zone 2 · detection" });
+  await change(x, "4");
+  await ha.report({ [helper]: entityState(value) });
+  await expect(zones.locator("option")).toHaveText(["Helper · detection", "Zone 2 · detection •"]);
+  await expect(x).toHaveValue("4");
+  await expect(write).toBeEnabled();
+  await zones.selectOption({ label: "Helper · detection" });
+  await expect(x).toHaveValue("2.5");
+  await expect(write).toBeDisabled();
+  expect(await ha.calls()).toEqual([["input_text", "set_value", { entity_id: helper, value }]]);
+});
+
+test("a configured draft keeps its points when an empty slot appears later", async ({ page }) => {
+  const ha = await openDashboard(page, {
+    config: {
+      ...liteConfig,
+      zones: [
+        {
+          name: "Desk",
+          points: [
+            [0, 1],
+            [2, 1],
+            [0, 3],
+          ],
+        },
+      ],
+    },
+    states: lite.detected,
+  });
+  const write = page.getByRole("button", { name: "Write polygon" });
+  await expect(write).toBeDisabled();
+  await ha.report({ [slot]: entityState("unknown") });
+  await expect(page.getByRole("spinbutton", { name: "Vertex 2 X" })).toHaveValue("2");
+  await write.click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: slot, value: "0:1000;2000:1000;0:3000" }],
+  ]);
+});
 
 test("draw a polygon in an empty slot and wait for the device to confirm the write", async ({
   page,
@@ -182,9 +258,12 @@ test("a concurrent device edit blocks overwriting and allows export before reloa
   });
   const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
   const write = page.getByRole("button", { name: "Write polygon" });
-  await change(x, "2.5");
+  await change(x, "2");
   await expect(write).toBeEnabled();
+  await x.fill("2.5");
   await ha.report({ [slot]: entityState("0:1000;3000:1000;0:3000") });
+  await expect(x).toBeFocused();
+  await x.press("Tab");
   await expect(page.getByRole("alert")).toContainText("changed while you were editing");
   await expect(write).toBeDisabled();
   await page.getByRole("button", { name: "Export points & zone" }).click();

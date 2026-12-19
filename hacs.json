@@ -1,4 +1,5 @@
 {
   "name": "Everything Presence Card",
-  "filename": "everything-presence-card.js"
+  "filename": "everything-presence-card.js",
+  "hide_default_branch": true
 }

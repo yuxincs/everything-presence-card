@@ -37,13 +37,9 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Verify the committed HACS bundle
-        run: |
-          if [[ -n "$(git status --porcelain -- dist/everything-presence-card.js)" ]]; then
-            echo "::error::Run npm run build and commit dist/everything-presence-card.js with the source."
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v7.0.2
+      - name: Package the tested card for release
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: everything-presence-card
           path: dist/everything-presence-card.js
@@ -62,7 +58,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: hacs/action@22.5.0
+        # Validate the tested commit against our releases, even for PRs from forks.
+        env:
+          REPOSITORY_REF: ${{ github.sha }}
         with:
+          repository: ${{ github.repository }}
           category: plugin
           comment: "false"
           # These catalog fields live in GitHub repository settings.

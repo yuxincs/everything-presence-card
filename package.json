@@ -19,8 +19,7 @@
     "format:check": "prettier --check .",
     "pretest": "npm run build",
     "test": "playwright test",
-    "check": "npm run lint && npm run format:check && npm test",
-    "version": "npm run build && git add -- dist/everything-presence-card.js"
+    "check": "npm run lint && npm run format:check && npm test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,6 +1,5 @@
 node_modules/
-dist/*
-!dist/everything-presence-card.js
+dist/
 coverage/
 test-results/
 playwright-report/

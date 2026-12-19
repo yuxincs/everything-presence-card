@@ -8,19 +8,21 @@ A Home Assistant dashboard card for Everything Presence sensors. See live presen
 
 ## Install
 
+Install a [published release](https://github.com/yuxincs/everything-presence-card/releases). The preview above follows `main` and may show changes coming in the next release.
+
 The card uses entities already available in Home Assistant. Enable any disabled target, presence or polygon entities you need on the sensor's device page.
 
 ### HACS
 
 1. Open **HACS → ⋮ → [Custom repositories](https://www.hacs.xyz/docs/faq/custom_repositories/)**.
 2. Add `https://github.com/yuxincs/everything-presence-card` as a **Dashboard** repository.
-3. Find **Everything Presence Card**, download it and refresh the dashboard.
+3. Find **Everything Presence Card**, download the latest release and refresh the dashboard.
 
 If you manage resources in YAML, use `/hacsfiles/everything-presence-card/everything-presence-card.js` with `type: module`.
 
 ### Manual
 
-1. Download `everything-presence-card.js` from [Releases](https://github.com/yuxincs/everything-presence-card/releases) or use the [standalone file](./dist/everything-presence-card.js) from this repository.
+1. Download [`everything-presence-card.js`](https://github.com/yuxincs/everything-presence-card/releases/latest/download/everything-presence-card.js) from the latest release.
 2. Copy it to `www/everything-presence-card.js` in your Home Assistant configuration directory. Restart Home Assistant once if you just created `www`.
 3. In **Settings → Dashboards → ⋮ → Resources**, [add a JavaScript module](https://contributors.home-assistant.io/frontend/custom-ui/resources/) with URL `/local/everything-presence-card.js`. Refresh the dashboard.
 
@@ -97,7 +99,7 @@ npm run dev
 
 Open [the local preview](http://127.0.0.1:8124/) to work with sample entities. Refresh the page to see source changes and reset any simulated writes.
 
-Edit [the card source](src/everything-presence-card.ts) and the modules in `src/`. Run `npm run build` and commit the generated `dist/everything-presence-card.js` with your changes. HACS uses this file when installing from a branch. CI rebuilds it and checks that the committed copy is current.
+Edit [the card source](src/everything-presence-card.ts) and the modules in `src/`. Run `npm run build` to generate `dist/everything-presence-card.js` locally. Git ignores `dist/`.
 
 - `npm run check` runs linting, formatting checks, type checking, the build and the tests.
 - `npm run typecheck` runs TypeScript without emitting files. Implicit `any` is an error.
@@ -120,14 +122,14 @@ In **Settings → Pages**, select **GitHub Actions** as the source. After the ch
 
 ### Releases
 
-Push a stable `vX.Y.Z` tag matching `package.json`. For the initial version, run these commands on the reviewed commit after it is on `main`.
+From a clean `main` branch, bump the version and push the resulting commit and tag.
 
 ```sh
-git tag -a v0.0.1 -m "Everything Presence Card 0.0.1"
-git push origin v0.0.1
+npm version patch
+git push origin main --follow-tags
 ```
 
-For later releases, `npm version patch` updates both npm files, rebuilds the versioned bundle and creates a commit and tag. Push the commit and tag with `git push origin main --follow-tags`. The [release workflow](.github/workflows/release.yml) runs the [shared checks](.github/workflows/checks.yml) and publishes the tested JavaScript file with generated GitHub release notes.
+The [release workflow](.github/workflows/release.yml) verifies that the stable `vX.Y.Z` tag matches `package.json`, runs the [shared checks](.github/workflows/checks.yml) and attaches the tested `everything-presence-card.js` to the GitHub release. HACS and manual installations use this same file.
 
 ## License
 

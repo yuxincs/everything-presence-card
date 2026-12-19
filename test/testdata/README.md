@@ -15,4 +15,4 @@ Each JSON object is a snapshot or update for `hass.states`, keyed by anonymized 
 
 ## Adding a capture
 
-Copy just the relevant states and units from **Developer Tools → States** in Home Assistant. Replace device and room identifiers with a generic prefix, preserve the entity suffixes and record the source and any conversions here. Omit names, timestamps, network addresses, credentials and unrelated entities. Keep test-specific inputs such as writable polygon slots, example zones and simulated service errors in [the browser tests](../test/card.spec.ts).
+Copy just the relevant states and units from **Developer Tools → States** in Home Assistant. Replace device and room identifiers with a generic prefix, preserve the entity suffixes and record the source and any conversions here. Omit names, timestamps, network addresses, credentials and unrelated entities. Keep test-specific inputs such as writable polygon slots, example zones and simulated service errors in [the browser tests](../card.spec.ts).

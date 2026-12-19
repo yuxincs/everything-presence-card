@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
-import lite from "../testdata/lite.json" with { type: "json" };
-import one from "../testdata/one.json" with { type: "json" };
+import lite from "./testdata/lite.json" with { type: "json" };
+import one from "./testdata/one.json" with { type: "json" };
 import { openDashboard } from "./home-assistant.ts";
 
 const liteConfig = { entity_prefix: "everything_presence_lite" };

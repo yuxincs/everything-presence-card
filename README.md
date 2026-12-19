@@ -108,7 +108,7 @@ Edit [the card source](src/everything-presence-card.ts) and the modules in `src/
 
 `npm test` builds the HACS module and runs [Playwright tests](test/card.spec.ts) in Chromium at desktop and mobile sizes. Run `npm test -- --project=mobile` to focus on the touch layout. On Linux, use `npx playwright install --with-deps chromium --only-shell` to install the browser and system libraries.
 
-Only [Home Assistant](test/home-assistant.ts) is mocked. It serves the built module, replays [recorded readings](testdata/README.md) and receives the card’s events and service calls. The browser runs the real card and editor, including SVG drawing, dragging, validation and saving. No Home Assistant credentials or hardware are needed.
+Only [Home Assistant](test/home-assistant.ts) is mocked. It serves the built module, replays [recorded readings](test/testdata/README.md) and receives the card’s events and service calls. The browser runs the real card and editor, including SVG drawing, dragging, validation and saving. No Home Assistant credentials or hardware are needed.
 
 CI runs the same tests before publishing. On failure, inspect the screenshot and trace under `test-results/` locally or download the `playwright-failures` artifact from the workflow run. Open a trace with `npx playwright show-trace path/to/trace.zip`.
 

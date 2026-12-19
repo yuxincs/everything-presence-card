@@ -20,7 +20,7 @@ If you manage resources in YAML, use `/hacsfiles/everything-presence-card/everyt
 
 ### Manual
 
-1. Download `everything-presence-card.js` from [Releases](https://github.com/yuxincs/everything-presence-card/releases) or use the [standalone file](./everything-presence-card.js) from this repository.
+1. Download `everything-presence-card.js` from [Releases](https://github.com/yuxincs/everything-presence-card/releases) or use the [standalone file](./dist/everything-presence-card.js) from this repository.
 2. Copy it to `www/everything-presence-card.js` in your Home Assistant configuration directory. Restart Home Assistant once if you just created `www`.
 3. In **Settings → Dashboards → ⋮ → Resources**, [add a JavaScript module](https://contributors.home-assistant.io/frontend/custom-ui/resources/) with URL `/local/everything-presence-card.js`. Refresh the dashboard.
 
@@ -86,7 +86,7 @@ If the device changes while you edit, the card blocks the write. Export your dra
 
 ## Development
 
-Use Node.js 26 and npm. The browser module has no runtime dependencies.
+Use Node.js 26 and npm. The card, editor, demo, build scripts and tests use strict TypeScript. The browser module has no runtime dependencies.
 
 ```sh
 npm ci
@@ -94,12 +94,15 @@ npm run check
 npm run dev
 ```
 
-Open [the local preview](http://127.0.0.1:8124/) to work with sample entities. Writes stay in memory and refreshing resets the demo.
+Open [the local preview](http://127.0.0.1:8124/) to work with sample entities. Refresh the page to see source changes and reset any simulated writes.
 
-- `npm run check` runs ESLint, Prettier, the build and the tests.
-- `npm test` builds the card and tests its helpers, editor and Home Assistant interactions with a simulated DOM.
+Edit [the card source](src/everything-presence-card.ts) and the modules in `src/`. Run `npm run build` and commit the generated `dist/everything-presence-card.js` with your changes. HACS uses this file when installing from a branch. CI rebuilds it and checks that the committed copy is current.
+
+- `npm run check` runs linting, formatting checks, type checking, the build and the tests.
+- `npm run typecheck` runs TypeScript without emitting files. Implicit `any` is an error.
+- `npm run lint` rejects explicit `any` and unsafe use of untyped values. Treat external JSON as `unknown` and validate it before use.
+- `npm test` builds the card and tests the helpers and the bundled card in a simulated Home Assistant environment.
 - `npm run format` applies Prettier.
-- `npm run build` stamps the package version on `dist/everything-presence-card.js`. Edit the root JavaScript file and leave `dist/` untracked.
 
 ### Releases
 
@@ -110,7 +113,7 @@ git tag -a v0.0.1 -m "Everything Presence Card 0.0.1"
 git push origin v0.0.1
 ```
 
-For later releases, `npm version patch` updates both npm files and creates a commit and tag. Push the commit and tag with `git push origin main --follow-tags`. The [release workflow](.github/workflows/release.yml) runs [CI](.github/workflows/ci.yml) and publishes the tested JavaScript file with generated GitHub release notes.
+For later releases, `npm version patch` updates both npm files, rebuilds the versioned bundle and creates a commit and tag. Push the commit and tag with `git push origin main --follow-tags`. The [release workflow](.github/workflows/release.yml) runs [CI](.github/workflows/ci.yml) and publishes the tested JavaScript file with generated GitHub release notes.
 
 ## License
 

@@ -1,7 +1,12 @@
-import "../everything-presence-card.js";
+import "../src/everything-presence-card.ts";
+import type { EntityState, HomeAssistant } from "../src/types.ts";
 
-const state = (value, unit) => ({ state: value, attributes: { unit_of_measurement: unit } });
+function state(value: string, unit?: string): EntityState {
+  return { state: value, attributes: unit ? { unit_of_measurement: unit } : {} };
+}
+
 const card = document.querySelector("everything-presence-card");
+if (!card) throw new Error("Preview card is missing.");
 
 card.setConfig({
   title: "Living room",
@@ -14,7 +19,7 @@ card.setConfig({
   ],
 });
 
-let states = {
+let states: HomeAssistant["states"] = {
   "binary_sensor.living_room_occupancy": state("on"),
   "binary_sensor.living_room_mmwave": state("on"),
   "binary_sensor.living_room_motion": state("off"),
@@ -32,13 +37,14 @@ let states = {
 };
 
 // Simulate Home Assistant readback. Reloading the page restores the sample data.
-function callService(domain, service, { entity_id, value }) {
+const callService: HomeAssistant["callService"] = (...args) => {
+  const [domain, service, data] = args;
   if (domain !== "text" || service !== "set_value") throw new Error("Unsupported preview action.");
-  states = { ...states, [entity_id]: state(value) };
+  states = { ...states, [data.entity_id]: state(data.value) };
   card.hass = { states, callService };
-}
+};
 
 card.addEventListener("hass-more-info", ({ detail: { entityId } }) => {
-  window.alert(`${entityId}\n${states[entityId].state}`);
+  window.alert(`${entityId}\n${states[entityId]?.state ?? "Not found"}`);
 });
 card.hass = { states, callService };

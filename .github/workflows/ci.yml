@@ -32,6 +32,12 @@ jobs:
           fi
       - run: npm ci --ignore-scripts
       - run: npm run check
+      - name: Verify the committed HACS bundle
+        run: |
+          if [[ -n "$(git status --porcelain -- dist/everything-presence-card.js)" ]]; then
+            echo "::error::Run npm run build and commit dist/everything-presence-card.js with the source."
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: everything-presence-card

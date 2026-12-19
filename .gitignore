@@ -1,5 +1,6 @@
 node_modules/
-dist/
+dist/*
+!dist/everything-presence-card.js
 coverage/
 .eslintcache
 *.log

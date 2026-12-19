@@ -4,7 +4,7 @@
 
 A Home Assistant dashboard card for Everything Presence sensors. See live presence signals, plot up to three automatically discovered Lite or Pro targets, and draw detection and exclusion zones. An Everything Presence One (EP1) distance reading appears as an arc because it has no bearing.
 
-<img src="docs/preview.png" width="480" alt="Living room preview with two tracked targets, green detection zones, a dashed red exclusion zone and editable coordinates" />
+<img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="480" alt="Living room preview with two tracked targets, green detection zones, a dashed red exclusion zone and editable coordinates" />
 
 ## Install
 
@@ -90,6 +90,7 @@ Use Node.js 26 and npm. The card, editor, demo, build scripts and tests use stri
 
 ```sh
 npm ci
+npx playwright install chromium --only-shell
 npm run check
 npm run dev
 ```
@@ -101,8 +102,21 @@ Edit [the card source](src/everything-presence-card.ts) and the modules in `src/
 - `npm run check` runs linting, formatting checks, type checking, the build and the tests.
 - `npm run typecheck` runs TypeScript without emitting files. Implicit `any` is an error.
 - `npm run lint` rejects explicit `any` and unsafe use of untyped values. Treat external JSON as `unknown` and validate it before use.
-- `npm test` builds the card and tests the helpers and the bundled card in a simulated Home Assistant environment.
 - `npm run format` applies Prettier.
+
+### End-to-end tests
+
+`npm test` builds the HACS module and runs [Playwright tests](test/card.spec.ts) in Chromium at desktop and mobile sizes. Run `npm test -- --project=mobile` to focus on the touch layout. On Linux, use `npx playwright install --with-deps chromium --only-shell` to install the browser and system libraries.
+
+Only [Home Assistant](test/home-assistant.ts) is mocked. It serves the built module, replays [recorded readings](testdata/README.md) and receives the card’s events and service calls. The browser runs the real card and editor, including SVG drawing, dragging, validation and saving. No Home Assistant credentials or hardware are needed.
+
+CI runs the same tests before publishing. On failure, inspect the screenshot and trace under `test-results/` locally or download the `playwright-failures` artifact from the workflow run. Open a trace with `npx playwright show-trace path/to/trace.zip`.
+
+### README screenshot
+
+Run `npm run build && npm run screenshot` to capture the card in `_site/preview.png`. Playwright loads the built module with the [living-room demo](demo/living-room.ts). The PNG is generated for the README and stays out of Git.
+
+In **Settings → Pages**, select **GitHub Actions** as the source. After the checks pass on `main`, [CI](.github/workflows/ci.yml) publishes the PNG to GitHub Pages. To refresh it manually, run the CI workflow on `main`. Pull requests and release tags cannot update the public image.
 
 ### Releases
 
@@ -113,7 +127,7 @@ git tag -a v0.0.1 -m "Everything Presence Card 0.0.1"
 git push origin v0.0.1
 ```
 
-For later releases, `npm version patch` updates both npm files, rebuilds the versioned bundle and creates a commit and tag. Push the commit and tag with `git push origin main --follow-tags`. The [release workflow](.github/workflows/release.yml) runs [CI](.github/workflows/ci.yml) and publishes the tested JavaScript file with generated GitHub release notes.
+For later releases, `npm version patch` updates both npm files, rebuilds the versioned bundle and creates a commit and tag. Push the commit and tag with `git push origin main --follow-tags`. The [release workflow](.github/workflows/release.yml) runs the [shared checks](.github/workflows/checks.yml) and publishes the tested JavaScript file with generated GitHub release notes.
 
 ## License
 

@@ -68,8 +68,14 @@ export interface DeviceEntry {
 
 export interface HomeAssistant {
   states: States;
+  user?: { id: string };
   devices?: Record<string, DeviceEntry>;
   entities?: Record<string, { device_id?: string | null; name?: string | null }>;
   areas?: Record<string, { name: string }>;
   callService(...args: ServiceCall): void | Promise<unknown>;
+  callWS?(
+    message:
+      | { type: "frontend/get_user_data"; key: string }
+      | { type: "frontend/set_user_data"; key: string; value: string[] },
+  ): Promise<unknown>;
 }

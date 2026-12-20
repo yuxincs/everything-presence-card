@@ -149,13 +149,18 @@ function ownedBy(device_id: string, states: Record<string, unknown>) {
   return Object.fromEntries(Object.keys(states).map((id) => [id, { device_id }]));
 }
 
-function openPro(page: Page, readings: Record<string, string>) {
+function openPro(
+  page: Page,
+  readings: Record<string, string>,
+  userData: Record<string, unknown> = {},
+) {
   const states = proStates(readings);
   return openDashboard(page, {
     config: { device_id: "pro" },
     devices: { pro: { name: proName } },
     entities: ownedBy("pro", states),
     states,
+    userData,
   });
 }
 
@@ -218,6 +223,126 @@ test("opening target readings keeps the grid and all saved zones visible", async
   await expect(radar.locator("[data-vertex]")).toHaveCount(3);
   expect(await ha.calls()).toEqual([]);
 });
+
+function openSignalCard(page: Page, userData: Record<string, unknown> = {}) {
+  return openPro(
+    page,
+    {
+      occupancy: "on",
+      mmwave_presence: "on",
+      target_1_x: "0",
+      target_1_y: "3000",
+      target_1_speed: "0.28",
+      polygon_zone_1: "-2000:2000;2000:2000;2000:4000;-2000:4000",
+    },
+    userData,
+  );
+}
+
+test("Signals and individual details remember independent choices across reloads", async ({
+  page,
+}) => {
+  let ha = await openSignalCard(page);
+  const signals = page.getByRole("button", { name: "Signals", exact: true });
+  const target = page.getByRole("button", { name: "Target 1 details" });
+  const mmWave = page.getByRole("button", { name: "mmWave presence" });
+  await showSignals(page);
+  await page.getByRole("button", { name: "Occupancy details" }).click();
+  await target.click();
+  expect(await ha.calls()).toEqual([]);
+
+  ha = await openSignalCard(page, await ha.userData());
+  await expect(signals).toHaveAttribute("aria-expanded", "true");
+  await expect(mmWave).toBeVisible();
+  await expect(page.getByRole("button", { name: "Target 1 speed" })).toBeVisible();
+  await target.click();
+  await page.getByRole("banner").getByRole("button").click();
+  expect(await ha.calls()).toEqual([]);
+
+  ha = await openSignalCard(page, await ha.userData());
+  await expect(signals).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("complementary")).toBeHidden();
+  await signals.click();
+  await expect(mmWave).toBeVisible();
+  await expect(target).toHaveAttribute("aria-expanded", "false");
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a radar shortcut survives reload while the zone editor and draft stay temporary", async ({
+  page,
+}) => {
+  const ha = await openSignalCard(page);
+  await page.getByRole("img").locator("[data-xy-target]").click();
+  await openZones(page);
+  await editCoordinates(page);
+  const x = page.getByRole("spinbutton", { name: "Vertex 1 X" });
+  await change(x, "-1");
+  await expect(page.getByRole("button", { name: "Apply" })).toBeEnabled();
+  expect(await ha.calls()).toEqual([]);
+
+  const restored = await openSignalCard(page, await ha.userData());
+  await expect(page.getByRole("button", { name: "Target 1 speed" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Zone" })).toBeHidden();
+  await openZones(page);
+  await editCoordinates(page);
+  await expect(x).toHaveValue("-2");
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+  expect(await restored.calls()).toEqual([]);
+});
+
+test("a delayed preference and failed saves cannot undo a newer choice", async ({ page }) => {
+  const ha = await openSignalCard(page);
+  const signals = page.getByRole("button", { name: "Signals", exact: true });
+  await signals.click();
+  const reply = await page.evaluateHandle(() => {
+    const host = window.homeAssistant;
+    const callWS = host.callWS;
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    host.callWS = async (message) => {
+      if (message.type === "frontend/set_user_data") throw new Error("Offline");
+      await delayed;
+      return callWS(message);
+    };
+    host.report({}, { user: { id: "another-user" } });
+    return release;
+  });
+  await expect(signals).toHaveAttribute("aria-expanded", "false");
+  await signals.click();
+  await expect(page.getByRole("complementary")).toBeVisible();
+  await signals.click();
+  await reply.evaluate((release) => release());
+  await expect(signals).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("complementary")).toBeHidden();
+  expect(await ha.calls()).toEqual([]);
+});
+
+for (const key of ["device_id", "entity_prefix"]) {
+  test(`Signals preferences are separate for each HA user and ${key}`, async ({ page }) => {
+    const visit = (sensor: string, userData: Record<string, unknown>) => {
+      const states = { [`binary_sensor.${sensor}_occupancy`]: entityState("on") };
+      return openDashboard(page, {
+        config: { title: "Room", [key]: sensor },
+        devices: { [sensor]: { name: proName } },
+        entities: ownedBy(sensor, states),
+        states,
+        userData,
+      });
+    };
+    const signals = page.getByRole("button", { name: "Signals", exact: true });
+    const ha = await visit("office", {});
+    await showSignals(page);
+    const saved = await ha.userData();
+    await visit("hall", saved);
+    await expect(signals).toHaveAttribute("aria-expanded", "false");
+    await visit("office", {});
+    await expect(signals).toHaveAttribute("aria-expanded", "false");
+    await visit("office", saved);
+    await expect(signals).toHaveAttribute("aria-expanded", "true");
+  });
+}
 
 test("Home Assistant pickers target the chosen sensor and zone", async ({ page }) => {
   await installDashboardPickers(page);

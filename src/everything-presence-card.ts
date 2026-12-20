@@ -57,14 +57,22 @@ const presenceLabels: Record<string, string> = {
   disabled: "Disabled",
 };
 
-function signalRow({ entity, name, shortName, sources }: Signal): string {
+// A target can switch between an active sensor and its X/Y sensors.
+function detailId(signal: Signal) {
+  return "slot" in signal && typeof signal.slot === "number"
+    ? `target-${signal.slot}`
+    : "occupancy";
+}
+
+function signalRow(signal: Signal): string {
+  const { entity, name, shortName, sources } = signal;
   const label = esc(shortName ?? name);
   const group = !!sources?.length;
   const reading = `<button data-more="${esc(entity)}" aria-label="${esc(name)}">
     ${group ? "" : `<span>${label}</span>`}<span class="state"></span>${group ? "" : "<small></small>"}
   </button>`;
   if (!group) return reading;
-  const id = `sources-${esc(entity)}`;
+  const id = detailId(signal);
   return `<div class="signal-group">
     <button data-action="sources" aria-controls="${id}" aria-expanded="false"
       aria-label="${label} details">${label}</button>
@@ -86,10 +94,10 @@ export class EverythingPresenceCard extends HTMLElement {
   private selected = 0;
   private current: ZoneView | undefined;
   private mode: MapMode = "view";
-  private signalsOpen = false;
   private zonesOpen = false;
   private coordinatesOpen = false;
   private readonly expanded = new Set<string>();
+  private panelRevision = 0;
   private applied = false;
   private drag: Gesture | undefined;
   private selection: PointSelection | undefined;
@@ -176,13 +184,11 @@ export class EverythingPresenceCard extends HTMLElement {
       return;
     }
     this.zones.length = 0;
-    this.signalsOpen = false;
     this.zonesOpen = false;
     this.snap = false;
     this.drafts.clear();
     this.trails.clear();
-    this.expanded.clear();
-    this.rendered.delete("signals");
+    void this.restorePanels();
     this.refreshEntities();
     this.selectZone(0);
   }
@@ -193,15 +199,23 @@ export class EverythingPresenceCard extends HTMLElement {
 
   set hass(hass: HomeAssistant) {
     const previous = this.entities;
+    const userChanged = this.ha?.user?.id !== hass.user?.id;
+    const loadPanels = userChanged || (!this.ha?.callWS && !!hass.callWS);
     const sameRegistry =
       this.config.device_id &&
       this.ha &&
       this.ha.entities === hass.entities &&
       this.ha.devices === hass.devices;
     this.ha = hass;
+    if (loadPanels) void this.restorePanels();
     // Unrelated state updates are common. Only re-scan the full entity registry
     // when its membership changes.
-    if (sameRegistry && previous.ids.every((id) => previous.states[id] === hass.states[id])) return;
+    if (
+      !loadPanels &&
+      sameRegistry &&
+      previous.ids.every((id) => previous.states[id] === hass.states[id])
+    )
+      return;
     this.refreshEntities(sameRegistry ? previous.ids : undefined);
     if (this.drag || this.pending || this.root.activeElement?.matches("textarea")) return;
     // Preserve the displayed source until a focused field has a draft.
@@ -209,6 +223,7 @@ export class EverythingPresenceCard extends HTMLElement {
 
     const { ids } = this.entities;
     if (
+      !loadPanels &&
       !this.config.device_id &&
       previous.title === this.entities.title &&
       previous.ids.length === ids.length &&
@@ -367,6 +382,61 @@ export class EverythingPresenceCard extends HTMLElement {
     );
   }
 
+  private get signalsOpen() {
+    return this.expanded.has("signals");
+  }
+
+  private get panelKey() {
+    const { device_id, entity_prefix } = this.config;
+    if (device_id) return `everything-presence-card.device.${device_id}`;
+    if (entity_prefix) return `everything-presence-card.prefix.${entity_prefix}`;
+    return undefined;
+  }
+
+  private async restorePanels() {
+    const revision = ++this.panelRevision;
+    this.expanded.clear();
+    this.rendered.delete("signals");
+    const key = this.panelKey;
+    if (!key || !this.ha?.callWS) return;
+    let data: unknown;
+    try {
+      data = await this.ha.callWS({ type: "frontend/get_user_data", key });
+    } catch {
+      return;
+    }
+    // A user interaction or device change takes precedence over a late response.
+    if (
+      revision !== this.panelRevision ||
+      !data ||
+      typeof data !== "object" ||
+      !("value" in data) ||
+      !Array.isArray(data.value)
+    )
+      return;
+    for (const panel of ["signals", "occupancy", "target-1", "target-2", "target-3"]) {
+      if (data.value.includes(panel)) this.expanded.add(panel);
+    }
+    if (this.signalsOpen && !this.zonesOpen) this.render();
+  }
+
+  private togglePanel(id: string) {
+    if (this.expanded.has(id)) this.expanded.delete(id);
+    else this.expanded.add(id);
+    void this.savePanels();
+  }
+
+  private async savePanels() {
+    this.panelRevision++;
+    const key = this.panelKey;
+    if (!key || !this.ha?.callWS) return;
+    try {
+      await this.ha.callWS({ type: "frontend/set_user_data", key, value: [...this.expanded] });
+    } catch {
+      // The panels still work in memory when the server is unavailable.
+    }
+  }
+
   private signalSummary(readings: Signal[], count: number) {
     const values = readings.map(({ state }) => state);
     if (!values.length && !count) return "";
@@ -399,10 +469,7 @@ export class EverythingPresenceCard extends HTMLElement {
     const id = button.getAttribute("aria-controls");
     const panel = id && this.root.getElementById(id);
     if (!panel) return;
-    if (toggle) {
-      if (this.expanded.has(id)) this.expanded.delete(id);
-      else this.expanded.add(id);
-    }
+    if (toggle) this.togglePanel(id);
     panel.hidden = !this.expanded.has(id);
     button.setAttribute("aria-expanded", String(!panel.hidden));
   }
@@ -608,11 +675,13 @@ export class EverythingPresenceCard extends HTMLElement {
       const marker = target.closest<SVGGElement>("[data-xy-target]");
       const reading = marker && this.entities.targets[Number(marker.dataset.xyTarget)];
       if (!this.zonesOpen && reading) {
-        this.signalsOpen = true;
+        const before = this.expanded.size;
+        this.expanded.add("signals");
         if (reading.sources?.length) {
-          this.expanded.add(`sources-${reading.entity}`);
+          this.expanded.add(detailId(reading));
           this.rendered.delete("signals");
         }
+        if (this.expanded.size !== before) void this.savePanels();
         this.render();
         return;
       }
@@ -628,7 +697,7 @@ export class EverythingPresenceCard extends HTMLElement {
     const { more, remove, after, action } = button.dataset;
     if (action === "signals") {
       const section = button.closest("header") ? "header" : "footer";
-      this.signalsOpen = !this.signalsOpen;
+      this.togglePanel("signals");
       this.render();
       this.root
         .querySelector<HTMLElement>(`${section} [data-action="signals"]`)

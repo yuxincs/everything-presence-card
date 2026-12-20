@@ -4,13 +4,15 @@ import type { EverythingPresenceCard } from "../src/everything-presence-card.ts"
 import type { CardConfig, HomeAssistant, ServiceCall } from "../src/types.ts";
 
 type States = HomeAssistant["states"];
-type Registries = Pick<HomeAssistant, "devices" | "entities" | "areas">;
+type Registries = Pick<HomeAssistant, "devices" | "entities" | "areas" | "user">;
 
 declare global {
   interface Window {
     homeAssistant: {
       config: CardConfig;
       setEditing(open: boolean): void;
+      userData: Record<string, unknown>;
+      callWS: NonNullable<HomeAssistant["callWS"]>;
       report(changes: States, registries?: Registries): void;
       calls: ServiceCall[];
       moreInfo?: string;
@@ -23,6 +25,7 @@ interface Dashboard extends Registries {
   states: States;
   config?: CardConfig;
   edit?: boolean;
+  userData?: Record<string, unknown>;
 }
 
 // Simulate the two HA pickers using real form controls. Like HA's fireEvent,
@@ -102,7 +105,9 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
   await page.goto(origin);
   const theme = await page.evaluateHandle(installPreviewTheme);
 
-  await theme.evaluate((styleControls, { states, config, edit, ...registries }: Dashboard) => {
+  await theme.evaluate((styleControls, input: Dashboard) => {
+    const { config, edit, userData, states: initialStates, ...registries } = input;
+    let states = initialStates;
     const type = "everything-presence-card";
     function isCard(
       ctor: CustomElementConstructor | undefined,
@@ -144,6 +149,14 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
 
     window.homeAssistant = {
       config: initial,
+      userData: userData ?? {},
+      callWS(message) {
+        const data = window.homeAssistant.userData;
+        if (message.type === "frontend/get_user_data")
+          return Promise.resolve({ value: data[message.key] ?? null });
+        data[message.key] = message.value;
+        return Promise.resolve();
+      },
       calls: [],
       setEditing(open) {
         if (open === !!editor) return;
@@ -165,7 +178,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
       report(changes, updates) {
         Object.assign(registries, updates);
         states = { ...states, ...changes };
-        const hass = { ...registries, states, callService };
+        const hass = { ...registries, states, callService, callWS: this.callWS };
         card.hass = hass;
         if (editor) editor.hass = hass;
       },
@@ -176,6 +189,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
 
   return {
     config: () => page.evaluate(() => window.homeAssistant.config),
+    userData: () => page.evaluate(() => window.homeAssistant.userData),
     setEditing: (open: boolean) =>
       page.evaluate((value) => window.homeAssistant.setEditing(value), open),
     report: (changes: States, updates: Registries = {}) =>

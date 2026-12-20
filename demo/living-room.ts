@@ -22,8 +22,10 @@ const states: HomeAssistant["states"] = {
   "text.living_room_polygon_zone_2": state("200:3400;2400:3400;2400:5000;200:5000"),
   "text.living_room_polygon_zone_3": state("-4300:3400;-2750:3400;-2750:4000;-4300:4000"),
   "text.living_room_polygon_zone_4": state("2750:3400;4300:3400;4300:4000;2750:4000"),
-  "text.living_room_polygon_exclusion_1": state("-1850:1200;-3850:2400;-1850:2400"),
-  "text.living_room_polygon_exclusion_2": state("1850:1200;3850:2400;1850:2400"),
+  "text.living_room_polygon_exclusion_1": state(
+    "-1650:900;-3550:900;-4300:1600;-4300:2400;-1650:2400",
+  ),
+  "text.living_room_polygon_exclusion_2": state("1650:900;3550:900;4300:1600;4300:2400;1650:2400"),
 };
 
 const devices = {

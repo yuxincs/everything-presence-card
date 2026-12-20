@@ -46,7 +46,9 @@ Existing cards using `entity_prefix` keep working. When registry data is unavail
 
 The Lite and Pro show up to three numbered targets on the radar. The One reports distance without direction, so the radar shows an arc.
 
-The radar labels zones on a one-metre grid. Stripes mark exclusion zones. All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
+The radar labels zones on a one-metre grid. You can draw exclusion zones beyond the edge of the shaded radar sector. Stripes show the full exclusion area.
+
+All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
 
 If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** or a higher detail level to report positions. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
 

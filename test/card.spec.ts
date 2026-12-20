@@ -947,14 +947,13 @@ test("invalid edits are blocked before writing to the selected exclusion", async
   await expect(write).toBeDisabled();
   expect(await ha.calls()).toEqual([]);
 
-  await change(x, "2");
+  // This corner is outside the 120° sector and the 6 m radius, but still on the grid.
+  await change(x, "5.95");
   await expect(error).toHaveCount(0);
   await write.click();
-  expect(await ha.calls()).toEqual([
-    [
-      "text",
-      "set_value",
-      { entity_id: exclusion, value: "-1000:1000;2000:1000;1000:3000;-1000:3000" },
-    ],
-  ]);
+  const value = "-1000:1000;5950:1000;1000:3000;-1000:3000";
+  expect(await ha.calls()).toEqual([["text", "set_value", { entity_id: exclusion, value }]]);
+  await ha.report({ [exclusion]: entityState(value) });
+  await editCoordinates(page);
+  await expect(x).toHaveValue("5.95");
 });

@@ -131,7 +131,11 @@ export const styles = /* css */ `
     font-size: 1.2em;
     font-weight: var(--ha-font-weight-medium);
   }
-  [data-radar], .target, [data-range-target] { pointer-events: none; }
+  [data-radar], .target, [data-range-target], [data-trail] { pointer-events: none; }
+  [data-trail] { fill: none; stroke: var(--state-active-color); stroke-linecap: round; stroke-width: 2.5; }
+  [data-trail] path { animation: trail-fade linear forwards; }
+  @keyframes trail-fade { from { opacity: .6; } to { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { [data-trail] { display: none; } }
   .target, [data-range-target] { color: var(--state-active-color); }
   .halo { fill: currentColor; fill-opacity: .22; }
   .dot { fill: currentColor; }

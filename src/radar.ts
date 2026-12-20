@@ -9,6 +9,7 @@ import {
   targetCoverage,
 } from "./geometry.ts";
 import { metres, reading, unitScale } from "./home-assistant.ts";
+import type { TargetTrails } from "./trails.ts";
 import type { Bounds, EntityState, Point, Radar, States } from "./types.ts";
 import type { ZoneView } from "./zones.ts";
 
@@ -220,6 +221,7 @@ export function radarPlot(
   selected: number,
   mode: MapMode,
   invalid: boolean,
+  trails: TargetTrails,
 ) {
   const projection = mapProjection(bounds);
   const { sx, sy, height, viewHeight, scale } = projection;
@@ -260,6 +262,7 @@ export function radarPlot(
         <circle r="5" fill="currentColor"/>
         <path d="M-6.3 -6.3 A9 9 0 0 1 6.3 -6.3 M-9 -9 A12.7 12.7 0 0 1 9 -9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </g>
+      ${trails.render(projection)}
       ${markers.map((t) => t.marker).join("")}
       ${mode === "view" ? "" : handles(positions, projection)}
     </svg>`;

@@ -7,6 +7,7 @@ import { available, settingService } from "./home-assistant.ts";
 import icon from "./icon.svg" with { type: "text" };
 import { radarMap, radarPlot, vertices, type MapMode } from "./radar.ts";
 import { styles } from "./styles.ts";
+import { TargetTrails } from "./trails.ts";
 import type { CardConfig, HomeAssistant, Point, ServiceCall, Zone } from "./types.ts";
 import { syncZone, zoneControls, type Draft, type ZoneView } from "./zones.ts";
 
@@ -64,6 +65,7 @@ function signalRow({ entity, name, shortName, sources }: Signal): string {
 export class EverythingPresenceCard extends HTMLElement {
   private readonly root = this.attachShadow({ mode: "open" });
   private readonly drafts = new Map<Zone, Draft>();
+  private readonly trails = new TargetTrails();
   private readonly rendered = new Map<string, string>();
   private config = normalizeConfig({});
   private entities = discover(this.config);
@@ -127,6 +129,11 @@ export class EverythingPresenceCard extends HTMLElement {
     return {};
   }
 
+  disconnectedCallback() {
+    this.trails.clear();
+    this.root.querySelectorAll("[data-trail]").forEach((trail) => trail.remove());
+  }
+
   getCardSize() {
     return 7;
   }
@@ -148,6 +155,7 @@ export class EverythingPresenceCard extends HTMLElement {
     }
     this.zones.length = 0;
     this.drafts.clear();
+    this.trails.clear();
     this.showSources(false);
     this.refreshEntities();
     this.selectZone(0);
@@ -186,6 +194,7 @@ export class EverythingPresenceCard extends HTMLElement {
 
   private refreshEntities(memberIds?: string[]) {
     this.entities = discover(this.config, this.ha, memberIds);
+    this.trails.update(this.entities.targets);
     // An entity rename should replace its old menu entry. Never move a draft to
     // another entity, even if the replacement has the same zone number.
     if (this.config.device_id && this.mode === "view" && !this.drafts.size) {
@@ -263,6 +272,7 @@ export class EverythingPresenceCard extends HTMLElement {
       selected,
       this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
       !!controls?.shapeError,
+      this.trails,
     );
     const needsDevice = !config.device_id && !config.entity_prefix;
     let setup = "";

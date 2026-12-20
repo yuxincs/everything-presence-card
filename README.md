@@ -44,7 +44,7 @@ The card discovers presence signals, targets, radar range, installation angle an
 
 Existing cards using `entity_prefix` keep working. When registry data is unavailable, the dropdown can still group recognizable entity IDs by prefix. Editing the card does not write to the sensor.
 
-The Lite and Pro show up to three numbered targets on the radar. The One reports distance without direction, so the radar shows an arc.
+The Lite and Pro show up to three numbered targets on the radar. Each moving target leaves a trail that fades over five seconds. Trails stay in the card's memory and clear when the target disappears. Turn on reduced motion in your system settings to hide them. The One reports distance without direction, so the radar shows an arc.
 
 The radar shows detection zones in green and entry zones in purple on a one-metre grid. A stronger fill marks zones where the device reports presence. Stripes show the full exclusion area, even beyond the shaded radar sector.
 

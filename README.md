@@ -3,10 +3,10 @@
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two numbered targets, detection and exclusion zones, and live signals on the right" />
+  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar showing two targets, four detection zones, two striped exclusion zones and live signals on the right" />
 </p>
 
-This Home Assistant dashboard card shows what your Everything Presence sensor detects in real time. See whether a room is occupied, follow movement on the radar, and draw separate zones for areas like your desk and sofa.
+This Home Assistant dashboard card shows what your Everything Presence sensor detects in real time. See whether a room is occupied and follow movement on the radar. Draw detection zones to monitor specific areas and exclusion zones to ignore unwanted movement.
 
 ## Install
 
@@ -56,9 +56,9 @@ The card draws a fixed 120° field of view for tracking radars and a schematic 9
 
 If the setting is unavailable, the card checks for a matching read-only range sensor. **≤** marks the entity’s upper limit when there’s no live value. **≈** marks a default of 6 m for tracking radars or 8 m otherwise.
 
-### Edit a zone
+### Draw or edit a zone
 
-1. Tap a zone on the radar or choose one below the map. The dropdown also lists empty slots.
+1. Choose a slot below the radar or tap an existing zone on the map. Depending on your device, the dropdown lists **Zone 1** through **Zone 4**, **Exclusion Zone 1** and **Exclusion Zone 2**.
 2. Choose **Edit zone** to drag a corner, or **Draw zone** to start an empty zone. Tap at least three distinct points and keep the edges from crossing. **Redraw** replaces an existing shape.
 3. Check the destination entity below the controls. If needed, **Enable polygon mode** switches the sensor from rectangular to polygon zones.
 4. Choose **Apply**. The dot beside the zone name clears and **Applied** appears when Home Assistant reports the saved coordinates.

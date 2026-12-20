@@ -14,6 +14,8 @@ const states: HomeAssistant["states"] = {
   "binary_sensor.living_room_zone_2_occupancy": state("on"),
   "binary_sensor.living_room_zone_3_occupancy": state("off"),
   "binary_sensor.living_room_zone_4_occupancy": state("off"),
+  "binary_sensor.living_room_entry_1_presence": state("off"),
+  "binary_sensor.living_room_assumed_present": state("off"),
   "binary_sensor.living_room_target_1_active": state("on"),
   "sensor.living_room_target_1_x": state("-1400", "mm"),
   "sensor.living_room_target_1_y": state("4050", "mm"),
@@ -30,6 +32,8 @@ const states: HomeAssistant["states"] = {
     "-1650:900;-3550:900;-4300:1600;-4300:2400;-1650:2400",
   ),
   "text.living_room_polygon_exclusion_2": state("1650:900;3550:900;4300:1600;4300:2400;1650:2400"),
+  "text.living_room_polygon_entry_1": state("-850:1100;850:1100;850:2050;-850:2050"),
+  "text.living_room_polygon_entry_2": state(""),
 };
 
 const devices = {

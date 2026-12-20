@@ -30,7 +30,7 @@ export const auxiliaryZone = /(?:^|[._])(?:entry|exclusion)(?:_zone)?_?\d+_(?:pr
 
 // Find the device behind an existing prefix, or group readings if HA has no registry.
 const sources = [
-  /^binary_sensor\.([a-z0-9_]+)_(?:mmwave(?:_presence)?|static_presence|tracking_presence|target_presence)$/,
+  /^binary_sensor\.([a-z0-9_]+)_(?:mmwave(?:_presence)?|static_presence|tracking_presence|target_presence|assumed_present)$/,
   /^binary_sensor\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_target_|target_?)[1-3]_(?:active|presence|present)$/,
   /^sensor\.([a-z0-9_]+)_mmwave_target_distance$/,
   /^sensor\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_target_|target_?)[1-3]_[xy]$/,
@@ -40,7 +40,10 @@ const sources = [
 ];
 
 function sourcePrefix(id: string) {
-  if (auxiliaryZone.test(id)) return undefined;
+  if (auxiliaryZone.test(id))
+    return /^binary_sensor\.([a-z0-9_]+)_entry(?:_zone)?_?[12]_(?:presence|occupancy)$/.exec(
+      id,
+    )?.[1];
   for (const pattern of sources) {
     const prefix = pattern.exec(id)?.[1];
     if (prefix) return prefix;

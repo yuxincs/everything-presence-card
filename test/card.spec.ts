@@ -481,6 +481,79 @@ test("Pro zone readings follow their own sensors even with target tracking disab
   expect(await ha.calls()).toEqual([]);
 });
 
+test("Pro entry zones can be edited independently of detection and exclusion zones", async ({
+  page,
+}) => {
+  const door = "1000:4000;2200:4000;2200:5000;1000:5000";
+  const ha = await openPro(page, {
+    polygon_zone_1: "0:0;2000:2000;0:2000",
+    polygon_exclusion_1: "-1000:0;-2000:1000;-2000:0",
+    polygon_entry_1: "unknown",
+    polygon_entry_2: door,
+    entry_2_presence: "on",
+    zone_1_presence: "off",
+    target_tracking_detail: "None",
+  });
+  const picker = page.getByRole("combobox", { name: "Zone" });
+  await expect(picker.locator("option")).toHaveText([
+    "Zone 1",
+    "Exclusion Zone 1",
+    "Entry 1",
+    "Entry 2",
+  ]);
+  const map = page.getByRole("img");
+  await expect(map).toHaveAccessibleDescription("Entry 2 occupied");
+  const entry = page.getByRole("button", { name: "Entry 2" });
+  await expect(entry).toHaveAccessibleDescription("Detected");
+  await entry.click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_pro_entry_2_presence");
+  await picker.selectOption({ label: "Entry 2" });
+  await editCoordinates(page);
+  await change(page.getByRole("spinbutton", { name: "Vertex 1 X" }), "0.9");
+  await ha.report(proStates({ zone_1_presence: "on", entry_2_presence: "off" }));
+  await expect(map).toHaveAccessibleDescription("Zone 1 occupied");
+  await expect(page.locator("[data-occupied] .zone-name")).toHaveText("Zone 1");
+  await expect(entry).toHaveAccessibleDescription("Clear");
+  await ha.report(proStates({ zone_1_presence: "unavailable" }));
+  await expect(page.locator("[data-occupied]")).toHaveCount(0);
+  expect(await ha.calls()).toEqual([]);
+  await page.getByRole("button", { name: "Apply" }).click();
+  const value = "900:4000;2200:4000;2200:5000;1000:5000";
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: "text.everything_presence_pro_polygon_entry_2", value }],
+  ]);
+  await ha.report(proStates({ polygon_entry_2: value }));
+  await expect(page.getByRole("status")).toHaveText("Applied");
+});
+
+test("assumed presence reports the device hold under Occupancy without inventing a target", async ({
+  page,
+}) => {
+  const ha = await openPro(page, {
+    occupancy: "on",
+    assumed_present: "on",
+    assumed_present_remaining: "3725",
+    target_1_active: "off",
+  });
+  const assumed = page.getByRole("button", { name: "Assumed presence" });
+  await expect(assumed).toBeHidden();
+  await page.getByRole("button", { name: "Occupancy details" }).click();
+  await expect(assumed).toContainText("1:02:05 remaining");
+  await expect(page.locator("[data-xy-target]")).toHaveCount(0);
+  await assumed.focus();
+  await ha.report(proStates({ assumed_present_remaining: "125" }));
+  await expect(assumed).toBeFocused();
+  await expect(assumed).toContainText("2:05 remaining");
+  await assumed.click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_pro_assumed_present");
+  await ha.report(proStates({ assumed_present_remaining: "unknown" }));
+  await expect(assumed).not.toContainText("remaining");
+  await ha.report(proStates({ assumed_present: "off", assumed_present_remaining: "12" }));
+  await expect(assumed).toHaveAccessibleDescription("Clear");
+  await expect(assumed).not.toContainText("remaining");
+  expect(await ha.calls()).toEqual([]);
+});
+
 test("a Lite prefix keeps sparse zone occupancy separate from overall occupancy", async ({
   page,
 }) => {

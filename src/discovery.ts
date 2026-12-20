@@ -1,6 +1,6 @@
 import { auxiliaryZone, deviceName } from "./devices.ts";
 import { nativePolygonSlot } from "./geometry.ts";
-import { metres } from "./home-assistant.ts";
+import { available, metres, reading } from "./home-assistant.ts";
 import type { CardConfig, HomeAssistant, States, Zone } from "./types.ts";
 
 export type Entities = ReturnType<typeof discover>;
@@ -10,6 +10,7 @@ export interface Signal {
   shortName?: string;
   entity: string;
   state: string;
+  detail?: string;
   sources?: Signal[];
 }
 
@@ -76,12 +77,34 @@ const occupancySensors: [string, string[], string][] = [
   ["PIR motion", ["motion", "pir"], "PIR"],
 ];
 
-const zoneSensors = [1, 2, 3, 4].map((slot) => ({
-  name: `Zone ${slot}`,
-  suffixes: [`zone_${slot}`, `zone${slot}`, `ld2450_zone${slot}`, `tracking_zone_${slot}`].flatMap(
-    (stem) => [`${stem}_presence`, `${stem}_occupancy`],
-  ),
-}));
+const zoneLabels = { detection: "Zone", exclusion: "Exclusion Zone", entry: "Entry" };
+const zoneOrder = Object.keys(zoneLabels);
+
+function zoneSensor(type: "detection" | "entry", slot: number) {
+  const stems =
+    type === "entry"
+      ? [`entry_${slot}`, `entry_zone_${slot}`, `entry${slot}`]
+      : [`zone_${slot}`, `zone${slot}`, `ld2450_zone${slot}`, `tracking_zone_${slot}`];
+  return {
+    type,
+    slot,
+    name: `${zoneLabels[type]} ${slot}`,
+    suffixes: stems.flatMap((stem) => [`${stem}_presence`, `${stem}_occupancy`]),
+  };
+}
+
+const zoneSensors = [
+  ...[1, 2, 3, 4].map((slot) => zoneSensor("detection", slot)),
+  ...[1, 2].map((slot) => zoneSensor("entry", slot)),
+];
+
+function remainingTime(seconds: number) {
+  const total = Math.round(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${hours ? `${hours}:${pad(minutes)}` : minutes}:${pad(total % 60)} remaining`;
+}
 
 const trackingRanges = ["tracking_detection_range", "tracking_max_distance", "ld2450_max_distance"];
 const maxDistances = [
@@ -135,7 +158,7 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
         (id) =>
           id.startsWith(domain + ".") &&
           (id === domain + "." + suffix || id.endsWith("_" + suffix)) &&
-          !auxiliaryZone.test(id) &&
+          (!auxiliaryZone.test(id) || suffix.startsWith("entry")) &&
           (suffix !== "occupancy" || !/(?:^|[._])zone_?\d+_occupancy$/.test(id)),
       );
       if (id) return id;
@@ -153,17 +176,22 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     .flatMap((entity): Zone[] => {
       const slot = nativePolygonSlot(entity, device_id ? undefined : entity_prefix);
       if (!slot) return [];
-      const fallback = `${slot.type === "exclusion" ? "Exclusion Zone" : "Zone"} ${slot.slot}`;
+      const fallback = `${zoneLabels[slot.type]} ${slot.slot}`;
       const label = states[entity]?.attributes.friendly_name?.trim();
       const name =
-        !label || /\b(?:zone|exclusion)\s*\d+(?:\s+polygon)?$/i.test(label) ? fallback : label;
+        !label || /\b(?:zone|exclusion|entry)\s*\d+(?:\s+polygon)?$/i.test(label)
+          ? fallback
+          : label;
       return [{ entity, name, type: slot.type, slot: slot.slot }];
     })
     .sort(
-      (a, b) => a.type.localeCompare(b.type) || a.slot - b.slot || a.entity.localeCompare(b.entity),
+      (a, b) =>
+        zoneOrder.indexOf(a.type) - zoneOrder.indexOf(b.type) ||
+        a.slot - b.slot ||
+        a.entity.localeCompare(b.entity),
     );
 
-  function binarySignal(name: string, suffixes: string[], shortName = name) {
+  function binarySignal(name: string, suffixes: string[], shortName = name): Signal | undefined {
     const entity = find("binary_sensor", suffixes);
     if (entity) return { name, shortName, entity, state: states[entity]?.state ?? "unavailable" };
     return undefined;
@@ -184,10 +212,29 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
       sources.push(signal);
     else signals.push(signal);
   }
+  const assumed = binarySignal("Assumed presence", ["assumed_present"], "Assumed");
+  if (assumed) {
+    const id = find("sensor", ["assumed_present_remaining"]);
+    const seconds = id ? reading(states[id]) : undefined;
+    if (assumed.state === "on" && seconds !== undefined && seconds >= 0)
+      assumed.detail = remainingTime(seconds);
+    (occupancy ? sources : signals).push(assumed);
+  }
+
   // Use the sensor's own presence timer, even when no target coordinates are available.
-  const zoneSignals = zoneSensors.flatMap(
-    ({ name, suffixes }) => binarySignal(name, suffixes) ?? [],
-  );
+  const occupiedZones = new Set<string>();
+  const zoneSignals = zoneSensors.flatMap(({ type, slot, name, suffixes }) => {
+    const signal = binarySignal(name, suffixes);
+    if (!signal) return [];
+    const zone = slots.find((z) => z.type === type && z.slot === slot);
+    if (zone) {
+      // Pro exposes entry presence even for unused doorway slots.
+      const polygon = states[zone.entity];
+      if (type === "entry" && (!available(polygon) || !polygon?.state.trim())) return [];
+      if (signal.state === "on") occupiedZones.add(zone.entity);
+    }
+    return [signal];
+  });
   signals.push(...zoneSignals);
   if (detailId && detail === "None") {
     signals.push({ name: "Target tracking", entity: detailId, state: "disabled" });
@@ -229,6 +276,7 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     title,
     states,
     slots,
+    occupiedZones,
     targets,
     signals,
     mode,

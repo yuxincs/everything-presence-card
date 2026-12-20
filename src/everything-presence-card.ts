@@ -337,7 +337,7 @@ export class EverythingPresenceCard extends HTMLElement {
       const { entity, name, state } = signal;
       const target = targets.find((t) => t.entity === entity);
       const status = presenceLabels[state] ?? "Unknown";
-      const detail = state === "on" && target ? target.detail : "";
+      const detail = state === "on" ? (target?.detail ?? signal.detail ?? "") : "";
       button.toggleAttribute("data-target", !!target);
       if (button.dataset.presence !== state) {
         button.dataset.presence = state;

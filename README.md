@@ -3,10 +3,10 @@
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar showing two targets, four detection zones, two striped exclusion zones and live signals on the right" />
+  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two occupied zones, two clear zones, striped exclusions, an entry zone and live signals on the right" />
 </p>
 
-This Home Assistant dashboard card shows what your Everything Presence sensor detects in real time. See whether a room is occupied and follow movement on the radar. Draw detection zones to monitor specific areas and exclusion zones to ignore unwanted movement.
+This Home Assistant dashboard card shows what your Everything Presence sensor detects in real time. See whether a room is occupied and follow movement on the radar. Draw detection zones to monitor specific areas, exclusion zones to ignore unwanted movement and entry zones around doorways.
 
 ## Install
 
@@ -46,9 +46,9 @@ Existing cards using `entity_prefix` keep working. When registry data is unavail
 
 The Lite and Pro show up to three numbered targets on the radar. The One reports distance without direction, so the radar shows an arc.
 
-The radar labels zones on a one-metre grid. You can draw exclusion zones beyond the edge of the shaded radar sector. Stripes show the full exclusion area.
+The radar shows detection zones in green and entry zones in purple on a one-metre grid. A stronger fill marks zones where the device reports presence. Stripes show the full exclusion area, even beyond the shaded radar sector.
 
-The panel to the right shows occupancy, detection in **Zone 1** through **Zone 4**, and target coordinates. Expand **Occupancy** to see mmWave, PIR and other available sensor readings. Tap a status to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
+The panel to the right shows occupancy, zone detection and target coordinates. Expand **Occupancy** to see mmWave, PIR and other available sensor readings. If the device holds occupancy after losing a target, **Assumed** shows the remaining time reported by the sensor. Tap a status to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
 
 If a zone is missing, enable its binary sensor on the device page in Home Assistant. For example, look for **Zone 2 Occupancy** on the Lite or **Zone 2 Presence** on the Pro. Each zone follows its own timeout, so it can stay detected after a target moves away.
 
@@ -62,7 +62,7 @@ If the setting is unavailable, the card checks for a matching read-only range se
 
 ### Draw or edit a zone
 
-1. Choose a slot below the radar or tap an existing zone on the map. Depending on your device, the dropdown lists **Zone 1** through **Zone 4**, **Exclusion Zone 1** and **Exclusion Zone 2**.
+1. Choose a slot below the radar or tap an existing zone on the map. Depending on your device, the dropdown lists **Zone 1** through **Zone 4**, **Exclusion Zone 1** and **Exclusion Zone 2**, and **Entry 1** and **Entry 2**.
 2. Choose **Edit zone** to drag a corner, or **Draw zone** to start an empty zone. Tap at least three distinct points and keep the edges from crossing. **Redraw** replaces an existing shape.
 3. Check the destination entity below the controls. If needed, **Enable polygon mode** switches the sensor from rectangular to polygon zones.
 4. Choose **Apply**. The dot beside the zone name clears and **Applied** appears when Home Assistant reports the saved coordinates.

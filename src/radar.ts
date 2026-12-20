@@ -145,6 +145,7 @@ function zoneShape(
   projection: Projection,
   selected: boolean,
   invalid: boolean,
+  occupied: boolean,
 ) {
   if (!selected && (points.length === 0 || (loadError && !draft))) return "";
   let label = "";
@@ -160,8 +161,8 @@ function zoneShape(
     const y = top < MAP_PADDING + 18 ? Math.max(MAP_PADDING, top) + 16 : top - 6;
     label = `<text class="zone-name" x="${x}" y="${y}">${esc(name)}</text>`;
   }
-  return `<g class="zone ${zone.type} ${selected ? "selected" : ""} ${selected && invalid ? "invalid" : ""}" data-zone-index="${index}">
-    <title>${esc(zone.name)} · ${zone.type}${draft ? " · draft" : ""}</title>
+  return `<g class="zone ${zone.type} ${selected ? "selected" : ""} ${selected && invalid ? "invalid" : ""}" data-zone-index="${index}" ${occupied ? "data-occupied" : ""}>
+    <title>${esc(zone.name)} · ${zone.type}${occupied ? " · occupied" : ""}${draft ? " · draft" : ""}</title>
     <polygon ${selected ? "data-selected-zone" : `data-zone-overlay="${index}"`} points="${vertices(points, projection)}" clip-path="url(#map-clip)"/>
     ${label}
   </g>`;
@@ -227,15 +228,19 @@ export function radarPlot(
   const targets = entities.targets.map((target, i) =>
     targetMarker(target, i, bounds, radar, projection),
   );
-  const labels = targets.map((t) => t.label).join("; ");
-  const shapes = zones.map((view, i) => zoneShape(view, i, projection, i === selected, invalid));
+  const labels = targets.map((t) => t.label);
+  const shapes = zones.map((view, i) => {
+    const occupied = entities.occupiedZones.has(view.zone.entity);
+    if (occupied && view.points.length) labels.push(`${view.zone.name} occupied`);
+    return zoneShape(view, i, projection, i === selected, invalid, occupied);
+  });
   const positions = zones[selected]?.points ?? [];
   const cx = sx(radar.x);
   const cy = sy(radar.y);
   const markers = targets.filter((t) => t.marker);
   const svg = `<svg data-map class="${mode === "draw" ? "drawing" : ""}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
       role="img" aria-label="Radar coverage, targets and polygon map">
-      <desc id="target-diagnostics">${esc(labels)}</desc>
+      <desc id="target-diagnostics">${esc(labels.join("; "))}</desc>
       <defs>
         <pattern id="grid" width="${scale}" height="${scale}" ${origin} patternUnits="userSpaceOnUse">
           <path d="M ${scale} 0 L 0 0 0 ${scale}" fill="none" stroke="currentColor" stroke-opacity=".22"/>

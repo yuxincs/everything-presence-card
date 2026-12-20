@@ -1,6 +1,6 @@
 export type Point = [x: number, y: number];
 export type PolygonFormat = "native" | "json";
-export type ZoneType = "detection" | "exclusion";
+export type ZoneType = "detection" | "exclusion" | "entry";
 
 export interface CardConfig {
   type?: string;

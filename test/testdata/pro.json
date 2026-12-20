@@ -6,6 +6,9 @@
         "project_version": "1.3.4"
       },
       "binary_sensor": [
+        { "object_id": "entry_1_presence", "name": "Entry 1 Presence" },
+        { "object_id": "entry_2_presence", "name": "Entry 2 Presence" },
+        { "object_id": "assumed_present", "name": "Assumed Present" },
         { "object_id": "target_1_active", "name": "Target 1 Active" },
         { "object_id": "target_2_active", "name": "Target 2 Active" },
         { "object_id": "target_3_active", "name": "Target 3 Active" },
@@ -69,6 +72,24 @@
       ],
       "text": [
         {
+          "object_id": "polygon_entry_1",
+          "name": "Polygon Entry 1",
+          "min_length": 0,
+          "max_length": 255
+        },
+        {
+          "object_id": "polygon_entry_2",
+          "name": "Polygon Entry 2",
+          "min_length": 0,
+          "max_length": 255
+        },
+        {
+          "object_id": "polygon_exclusion_1",
+          "name": "Polygon Exclusion 1",
+          "min_length": 0,
+          "max_length": 255
+        },
+        {
           "object_id": "polygon_zone_1",
           "name": "Polygon Zone 1",
           "min_length": 0,
@@ -76,6 +97,11 @@
         }
       ],
       "sensor": [
+        {
+          "object_id": "assumed_present_remaining",
+          "name": "Assumed Present Remaining",
+          "unit_of_measurement": "s"
+        },
         { "object_id": "target_1_x", "name": "Target 1 X", "unit_of_measurement": "mm" },
         { "object_id": "target_1_y", "name": "Target 1 Y", "unit_of_measurement": "mm" },
         { "object_id": "target_2_x", "name": "Target 2 X", "unit_of_measurement": "mm" },

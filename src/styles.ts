@@ -119,9 +119,12 @@ export const styles = /* css */ `
   .zone { color: var(--success-color); cursor: pointer; }
   .drawing .zone, .zone.selected { cursor: inherit; }
   .zone.exclusion { color: var(--error-color); }
+  .zone.entry { color: var(--purple-color, #a36bdb); }
   .zone.invalid { color: var(--warning-color); }
   polygon { fill: currentColor; fill-opacity: .08; stroke: currentColor; stroke-width: 1.5; }
   .selected polygon, .zone:hover polygon { stroke-width: 2.5; fill-opacity: .17; }
+  .zone[data-occupied] polygon { fill-opacity: .32; }
+  .zone[data-occupied] .zone-name { font-weight: var(--ha-font-weight-bold); }
   .exclusion polygon { fill: url(#exclude); fill-opacity: 1; stroke-dasharray: 6 4; }
   .zone-name, .range-label {
     fill: var(--primary-text-color);

@@ -3,7 +3,7 @@ import type { HomeAssistant } from "../src/types.ts";
 import { livingRoom } from "./living-room.ts";
 import { installPreviewTheme } from "./theme.ts";
 
-installPreviewTheme();
+const styleControls = installPreviewTheme();
 const card = document.querySelector("everything-presence-card");
 const dialog = document.querySelector("dialog");
 const form = document.querySelector("form");
@@ -12,6 +12,7 @@ if (!card || !dialog || !form || !edit)
   throw new Error("Preview is missing its dashboard controls.");
 
 let config = livingRoom.config;
+styleControls(card);
 card.setConfig(config);
 const { devices, entities } = livingRoom;
 let states = livingRoom.states;
@@ -35,6 +36,7 @@ card.hass = { states, devices, entities, callService };
 // The dashboard owns the edit dialog. The card only supplies the editor element.
 edit.addEventListener("click", () => {
   const editor = EverythingPresenceCard.getConfigElement();
+  styleControls(editor);
   let draft = config;
   editor.setConfig(config);
   editor.hass = { states, devices, entities, callService };

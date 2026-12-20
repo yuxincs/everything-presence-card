@@ -100,9 +100,9 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
     }
   });
   await page.goto(origin);
-  await page.evaluate(installPreviewTheme);
+  const theme = await page.evaluateHandle(installPreviewTheme);
 
-  await page.evaluate(({ states, config, edit, ...registries }: Dashboard) => {
+  await theme.evaluate((styleControls, { states, config, edit, ...registries }: Dashboard) => {
     const type = "everything-presence-card";
     function isCard(
       ctor: CustomElementConstructor | undefined,
@@ -115,6 +115,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
     }
 
     const card = document.createElement(type);
+    styleControls(card);
     const dialog = document.createElement("dialog");
     dialog.setAttribute("aria-label", "Edit card");
     let editor: ReturnType<typeof Card.getConfigElement> | undefined;
@@ -148,6 +149,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
         if (open === !!editor) return;
         if (open) {
           editor = Card.getConfigElement();
+          styleControls(editor);
           editor.setConfig(this.config);
           editor.hass = { ...registries, states, callService };
           // The dashboard hosts the settings alongside a separate card preview.

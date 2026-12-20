@@ -35,7 +35,7 @@ export const styles = /* css */ `
   button[data-more] { text-align: start; overflow-wrap: anywhere; }
   #overview { display: flex; align-items: center; gap: var(--ha-space-4); }
   #plot { flex: 1; min-width: 0; container-type: inline-size; }
-  #signals { flex: 0 0 clamp(168px, 27cqi, 216px); }
+  #signals { flex: 0 0 clamp(188px, 27cqi, 216px); }
   #signals button {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -47,7 +47,21 @@ export const styles = /* css */ `
     line-height: 1.35;
   }
   #signals [data-target] { min-height: 44px; }
-  #signals button + button { border-top: 1px solid var(--divider-color); }
+  #signals > * + button, #occupancy-sources button { border-top: 1px solid var(--divider-color); }
+  .occupancy { display: flex; flex-wrap: wrap; }
+  #signals .occupancy button { display: flex; width: auto; }
+  .occupancy [data-more] { min-width: 24px; justify-content: end; }
+  .occupancy [data-action] { flex: 1 0 auto; gap: var(--ha-space-2); }
+  .occupancy [data-action]::after {
+    content: "";
+    width: 0.4em;
+    height: 0.4em;
+    border: solid var(--secondary-text-color);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+  }
+  .occupancy [aria-expanded=true]::after { transform: rotate(45deg); }
+  #occupancy-sources { padding-inline-start: var(--ha-space-2); }
   #signals small { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
   @container (max-width: 580px) {
     #overview { gap: var(--ha-space-2); }

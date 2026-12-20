@@ -63,6 +63,12 @@ test("the One shows separate occupancy, mmWave and PIR readings and the configur
   const radar = page.getByRole("img");
   await expect(radar.getByText("12 m", { exact: true })).toBeVisible();
   await expect(radar.locator("[data-range-target], [data-xy-target]")).toHaveCount(0);
+  const details = page.getByRole("button", { name: "Occupancy details" });
+  const motion = page.getByRole("button", { name: "PIR motion" });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(motion).toBeHidden();
+  await details.press("Enter");
+  await expect(details).toHaveAttribute("aria-expanded", "true");
   for (const [name, status] of [
     ["Overall occupancy", "Clear"],
     ["mmWave presence", "Detected"],
@@ -74,6 +80,15 @@ test("the One shows separate occupancy, mmWave and PIR readings and the configur
   }
   await page.getByRole("button", { name: "Overall occupancy" }).click();
   expect(await ha.moreInfo()).toBe(oneEntity);
+  await details.press("Space");
+  await expect(motion).toBeHidden();
+  await ha.report({ "binary_sensor.everything_presence_one_pir": entityState("on") });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await details.click();
+  await expect(motion).toHaveAccessibleDescription("Detected");
+  await motion.click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_one_pir");
+  expect(await ha.calls()).toEqual([]);
 });
 
 test("a One distance appears as an arc with unknown bearing", async ({ page }) => {
@@ -82,6 +97,33 @@ test("a One distance appears as an arc with unknown bearing", async ({ page }) =
   await expect(radar).toHaveAccessibleDescription(/2\.73 m · bearing unknown/);
   await expect(radar.locator("[data-range-target]")).toBeVisible();
   await expect(radar.locator("[data-xy-target]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Occupancy details" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "mmWave presence" })).toContainText("2.73 m");
+});
+
+test("sensor readings stay accessible when Occupancy or a zone arrives late", async ({ page }) => {
+  const ha = await openDashboard(page, {
+    config: liteConfig,
+    states: {
+      "binary_sensor.everything_presence_lite_mmwave": entityState("on"),
+      "binary_sensor.everything_presence_lite_zone_1_occupancy": entityState("on"),
+    },
+  });
+  const details = page.getByRole("button", { name: "Occupancy details" });
+  const mmWave = page.getByRole("button", { name: "mmWave presence" });
+  await expect(page.getByRole("img").getByText("≈6 m · 120°")).toBeVisible();
+  await expect(details).toHaveCount(0);
+  await expect(mmWave).toBeVisible();
+  await ha.report({ "binary_sensor.everything_presence_lite_occupancy": entityState("on") });
+  await expect(mmWave).toBeHidden();
+  await details.click();
+  await ha.report({
+    "binary_sensor.everything_presence_lite_zone_4_occupancy": entityState("off"),
+  });
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(mmWave).toBeVisible();
+  await expect(page.getByRole("button", { name: "Zone 4" })).toHaveAccessibleDescription("Clear");
+  expect(await ha.calls()).toEqual([]);
 });
 
 // Writable slots and their polygons are test inputs, separate from the device recordings.
@@ -197,6 +239,7 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
   await expect(setup).toBeVisible();
   await device.selectOption({ label: "Kitchen" });
   await expect(page.getByRole("heading")).toHaveText("Kitchen");
+  await page.getByRole("button", { name: "Occupancy details" }).click();
   await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
 
   await device.selectOption({ label: "Study" });
@@ -465,13 +508,19 @@ test("a Lite prefix keeps sparse zone occupancy separate from overall occupancy"
   expect(await ha.calls()).toEqual([]);
 });
 
-test("all Pro signals stay beside the radar and open their entities", async ({ page }) => {
+test("Pro zones and targets stay visible while occupancy sensors expand and update", async ({
+  page,
+}) => {
   const ha = await openPro(page, {
     occupancy: "on",
     mmwave_presence: "on",
     static_presence: "off",
     tracking_presence: "on",
     motion: "off",
+    zone_1_presence: "on",
+    zone_2_presence: "off",
+    zone_3_presence: "off",
+    zone_4_presence: "off",
     target_1_active: "on",
     target_1_x: "-1234",
     target_1_y: "2405",
@@ -479,12 +528,16 @@ test("all Pro signals stay beside the radar and open their entities", async ({ p
     target_3_active: "unavailable",
   });
   const signals = page.getByRole("complementary", { name: "Presence detection signals" });
+  const details = signals.getByRole("button", { name: "Occupancy details" });
+  const mmWave = signals.getByRole("button", { name: "mmWave presence" });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(mmWave).toBeHidden();
   for (const name of [
     "Overall occupancy",
-    "mmWave presence",
-    "Static presence",
-    "Tracking presence",
-    "PIR motion",
+    "Zone 1",
+    "Zone 2",
+    "Zone 3",
+    "Zone 4",
     "Target 1",
     "Target 2",
     "Target 3",
@@ -507,8 +560,23 @@ test("all Pro signals stay beside the radar and open their entities", async ({ p
   await ha.report(proStates({ target_1_active: "off" }));
   await expect(target).toHaveAccessibleDescription("Clear");
   expect(await page.getByRole("img").boundingBox()).toEqual(radar);
+  await details.click();
+  for (const name of ["mmWave presence", "PIR motion", "Static presence", "Tracking presence"]) {
+    await expect(signals.getByRole("button", { name })).toBeInViewport();
+  }
+  await mmWave.focus();
+  await ha.report(proStates({ mmwave_presence: "off", zone_2_presence: "on" }));
+  await expect(mmWave).toBeFocused();
+  await expect(mmWave).toHaveAccessibleDescription("Clear");
+  await expect(signals.getByRole("button", { name: "Zone 2" })).toHaveAccessibleDescription(
+    "Detected",
+  );
+  await expect(target).toBeInViewport();
   await signals.getByRole("button", { name: "Static presence" }).click();
   expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_pro_static_presence");
+  await details.click();
+  await expect(mmWave).toBeHidden();
+  await expect(signals.getByRole("button", { name: "Zone 4" })).toBeInViewport();
   expect(await ha.calls()).toEqual([]);
 });
 

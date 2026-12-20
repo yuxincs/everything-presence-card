@@ -5,11 +5,12 @@ import type { CardConfig, HomeAssistant, States, Zone } from "./types.ts";
 
 export type Entities = ReturnType<typeof discover>;
 
-interface Signal {
+export interface Signal {
   name: string;
   shortName?: string;
   entity: string;
   state: string;
+  sources?: Signal[];
 }
 
 type Find = (domain: string, suffixes: string[]) => string | undefined;
@@ -68,12 +69,11 @@ function targetsFor(find: Find, states: States, detail: string | undefined): Tar
   ];
 }
 
-const signalGroups: [string, string, string[]][] = [
-  ["Overall occupancy", "Occupancy", ["occupancy"]],
-  ["mmWave presence", "mmWave", ["mmwave_presence", "mmwave"]],
-  ["Static presence", "Static", ["static_presence"]],
-  ["Tracking presence", "Tracking", ["tracking_presence", "target_presence"]],
-  ["PIR motion", "PIR", ["motion", "pir"]],
+const occupancySensors: [string, string[], string][] = [
+  ["mmWave presence", ["mmwave_presence", "mmwave"], "mmWave"],
+  ["Static presence", ["static_presence"], "Static"],
+  ["Tracking presence", ["tracking_presence", "target_presence"], "Tracking"],
+  ["PIR motion", ["motion", "pir"], "PIR"],
 ];
 
 const zoneSensors = [1, 2, 3, 4].map((slot) => ({
@@ -163,20 +163,32 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
       (a, b) => a.type.localeCompare(b.type) || a.slot - b.slot || a.entity.localeCompare(b.entity),
     );
 
+  function binarySignal(name: string, suffixes: string[], shortName = name) {
+    const entity = find("binary_sensor", suffixes);
+    if (entity) return { name, shortName, entity, state: states[entity]?.state ?? "unavailable" };
+    return undefined;
+  }
+
   const detailId = find("select", ["target_tracking_detail", "tracking_behaviour"]);
   const detail = detailId && states[detailId]?.state;
   const targets = detail === "None" ? [] : targetsFor(find, states, detail);
   const signals: Signal[] = [];
-  for (const [name, shortName, suffixes] of signalGroups) {
-    const entity = find("binary_sensor", suffixes);
-    if (entity)
-      signals.push({ name, shortName, entity, state: states[entity]?.state ?? "unavailable" });
+  const occupancy = binarySignal("Overall occupancy", ["occupancy"], "Occupancy");
+  const sources: Signal[] = [];
+  if (occupancy) signals.push({ ...occupancy, sources });
+  for (const sensor of occupancySensors) {
+    const signal = binarySignal(...sensor);
+    if (!signal) continue;
+    // The One can use its mmWave row to display target distance. Keep that reading visible.
+    if (occupancy && !targets.some((target) => target.entity === signal.entity))
+      sources.push(signal);
+    else signals.push(signal);
   }
   // Use the sensor's own presence timer, even when no target coordinates are available.
-  for (const { name, suffixes } of zoneSensors) {
-    const entity = find("binary_sensor", suffixes);
-    if (entity) signals.push({ name, entity, state: states[entity]?.state ?? "unavailable" });
-  }
+  const zoneSignals = zoneSensors.flatMap(
+    ({ name, suffixes }) => binarySignal(name, suffixes) ?? [],
+  );
+  signals.push(...zoneSignals);
   if (detailId && detail === "None") {
     signals.push({ name: "Target tracking", entity: detailId, state: "disabled" });
   }
@@ -196,7 +208,11 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     (id) => id !== undefined,
   );
   const tracking =
-    !!detailId || trackingIds.length > 0 || slots.length > 0 || targets.some((t) => "slot" in t);
+    !!detailId ||
+    trackingIds.length > 0 ||
+    slots.length > 0 ||
+    zoneSignals.length > 0 ||
+    targets.some((t) => "slot" in t);
   // A sensor called "mmwave_distance" may report a moving target's distance.
   const ranges = trackingIds.length
     ? trackingIds

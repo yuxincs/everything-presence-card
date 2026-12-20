@@ -14,7 +14,7 @@ import {
 } from "./geometry.ts";
 import { metres, reading, unitScale } from "./home-assistant.ts";
 import type { TargetTrails } from "./trails.ts";
-import type { Bounds, EntityState, Point, Radar, States } from "./types.ts";
+import type { Bounds, EntityState, Point, PointSelection, Radar, States } from "./types.ts";
 import type { Draft, ZoneView } from "./zones.ts";
 
 type Projection = ReturnType<typeof mapProjection>;
@@ -220,21 +220,34 @@ function axes(b: Bounds, p: Projection) {
   return `<g class="axis">${xLabels.join("")}${yLabels.join("")}</g>`;
 }
 
-export function handles(points: Point[], projection: Projection, editing: boolean) {
+export function handles(
+  points: Point[],
+  projection: Projection,
+  editing: boolean,
+  selection?: PointSelection,
+) {
   const { sx, sy, scale } = projection;
+  const next = selection?.kind === "edge" ? (selection.index + 1) % points.length : undefined;
   const corners = points
-    .map(
-      ([x, y], i) => `<g class="handle" data-vertex="${i}" transform="translate(${sx(x)} ${sy(y)})">
+    .map(([x, y], i) => {
+      const picked = i === selection?.index || i === next;
+      return `<g class="handle${picked ? " picked" : ""}" data-vertex="${i}" transform="translate(${sx(x)} ${sy(y)})">
     <title>Vertex ${i + 1}: ${x}, ${y} m</title>
     <circle r="12" fill="transparent"/>
     <circle class="vertex" r="4.25"/>
-  </g>`,
-    )
+  </g>`;
+    })
     .join("");
+  if (selection && next !== undefined) {
+    const a = points[selection.index];
+    const b = points[next];
+    if (a && b)
+      return `<polyline class="insert-edge" points="${vertices([a, b], projection)}"/>${corners}`;
+  }
   if (!editing || points.length < 3 || points.length >= NATIVE_LIMIT) return corners;
   const inserts = points.map(([x, y], i) => {
     const mid = midpoint(points, i);
-    // Short edges are still editable from Coordinates.
+    // Short edges can be extended from their starting corner.
     if (!mid || Math.hypot(mid[0] - x, mid[1] - y) * scale < 20) return "";
     return `<g class="handle insert" data-insert="${i}" transform="translate(${sx(mid[0])} ${sy(mid[1])})">
       <title>Insert a corner after vertex ${i + 1}</title>
@@ -257,12 +270,14 @@ export function radarPlot(
     detailed,
     invalid,
     snap,
+    selection,
   }: {
     mode: MapMode;
     selected: number;
     detailed: boolean;
     invalid: boolean;
     snap: boolean;
+    selection: PointSelection | undefined;
   },
 ) {
   const projection = mapProjection(bounds);
@@ -314,7 +329,7 @@ export function radarPlot(
       </g>
       ${trails.render(projection)}
       ${markers.map((t) => t.marker).join("")}
-      ${mode === "view" ? "" : `<g data-handles>${handles(positions, projection, mode === "edit")}</g>`}
+      ${mode === "view" ? "" : `<g data-handles>${handles(positions, projection, mode === "edit", selection)}</g>`}
     </svg>`;
   return { svg, targets, count: markers.length };
 }

@@ -3,16 +3,16 @@ import {
   NATIVE_LIMIT,
   SNAP_STEP,
   mapProjection,
-  midpoint,
   moveZone,
   rectangle,
 } from "./geometry.ts";
 import { handles, vertices, type MapMode } from "./radar.ts";
-import type { Bounds, Point } from "./types.ts";
+import type { Bounds, Point, PointSelection } from "./types.ts";
 
 export interface Gesture {
   pointer: number;
   points: Point[] | undefined;
+  selection: PointSelection | undefined;
   move(event: PointerEvent): void;
 }
 
@@ -23,6 +23,7 @@ export function beginGesture(
   points: Point[],
   bounds: Bounds,
   snap: boolean,
+  selection?: PointSelection,
 ): Gesture | undefined {
   const target = event.target;
   if (!(target instanceof SVGElement) || event.button !== 0 || !event.isPrimary) return;
@@ -43,23 +44,35 @@ export function beginGesture(
   const start = point(event);
   const handle = target.closest<SVGGElement>(".handle")?.dataset;
   let tap: Point[] | undefined;
+  let pick: PointSelection | undefined;
   let drag: (end: Point) => Point[];
-  if (mode === "rectangle") {
+  if (mode === "edit" && selection?.kind === "edge") {
+    if (!points[selection.index] || points.length >= NATIVE_LIMIT) return;
+    drag = (end) => points.toSpliced(selection.index + 1, 0, end);
+    tap = drag(start);
+  } else if (mode === "rectangle") {
     const corner = points[0] ?? start;
     drag = (end) => rectangle(corner, end);
     tap = drag(start);
   } else if (handle?.vertex !== undefined) {
-    const index = Number(handle.vertex);
+    // Neighbouring touch areas can overlap on short edges. Pick the closest
+    // corner before applying grid snapping to the drag destination.
+    const hit = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+    const distances = points.map(([x, y]) =>
+      Math.hypot(projection.sx(x) - hit.x, projection.sy(y) - hit.y),
+    );
+    const index = distances.indexOf(Math.min(...distances));
+    if (mode === "edit" && !(selection?.kind === "vertex" && selection.index === index))
+      pick = { kind: "vertex", index };
     drag = (end) => points.with(index, end);
   } else if (mode === "draw" && points.length < NATIVE_LIMIT) {
     drag = (end) => [...points, end];
     tap = drag(start);
   } else if (handle?.insert !== undefined && points.length < NATIVE_LIMIT) {
     const index = Number(handle.insert);
-    const mid = midpoint(points, index);
-    if (!mid) return;
+    // Tapping selects the edge. Only a drag or the next tap places a point.
+    pick = { kind: "edge", index };
     drag = (end) => points.toSpliced(index + 1, 0, end);
-    tap = drag(mid);
   } else if (mode === "edit" && target.matches("[data-selected-zone]")) {
     drag = (end) => moveZone(points, start, end, bounds);
   } else return;
@@ -72,6 +85,7 @@ export function beginGesture(
   return {
     pointer: event.pointerId,
     points: tap,
+    selection: pick,
     move(e) {
       if (this.pointer !== e.pointerId) return;
       // A tap on a touch screen often includes a few pixels of motion.

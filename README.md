@@ -52,7 +52,8 @@ Tap **Signals** to see readings, the grid and striped exclusion zones. Expand **
 
 1. Tap **Edit zones** and select a slot, or tap a zone on the radar. Choose **Draw zone** or **Edit zone**.
 2. Tap at least three corners and choose **Finish drawing**, or choose **Rectangle** and tap two opposite corners. Drag a corner to reshape the zone or drag inside to move it.
-3. If prompted, choose **Enable polygon mode**. Choose **Apply** to save to the sensor, then **Done** to return to the radar.
+3. Drag **+** on an edge to insert a corner, or tap **+** and then tap the new location. Tap an existing corner for **Add point** or **Remove point**. A zone needs 3–20 points.
+4. If prompted, choose **Enable polygon mode**. Choose **Apply** to save to the sensor, then **Done** to return to the radar.
 
 For precise edits, open **Coordinates** and enter values in metres. To remove a saved zone, choose **Edit zone → Delete zone → Apply deletion**.
 

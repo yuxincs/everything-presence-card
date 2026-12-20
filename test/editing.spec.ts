@@ -74,6 +74,120 @@ test("a rectangle resumes after switching zones and saves only after Apply", asy
   await expect(page.getByRole("complementary")).toBeVisible();
 });
 
+test("selecting the last corner lets you add a point on the closing edge", async ({
+  page,
+  hasTouch,
+}) => {
+  const ha = await editor(page);
+  await tapMap(page, hasTouch, -2, 4);
+  await page.getByRole("button", { name: "Add point", exact: true }).click();
+  await tapMap(page, hasTouch, -3, 3);
+  await expect(page.locator("[data-vertex]")).toHaveCount(5);
+  expect(await ha.calls()).toEqual([]);
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: slot, value: saved + ";-3000:3000" }],
+  ]);
+});
+
+test("tapping an edge plus waits for placement before changing the polygon", async ({
+  page,
+  hasTouch,
+}) => {
+  const ha = await editor(page);
+  const edge = page.locator('[data-insert="2"]');
+  if (hasTouch) await edge.tap();
+  else await edge.click();
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await expect(apply).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Zone" }).locator("option:checked")).toHaveText(
+    "Zone 1",
+  );
+  await tapMap(page, hasTouch, 0, 4.75);
+  await expect(page.locator("[data-vertex]")).toHaveCount(5);
+  expect(await ha.calls()).toEqual([]);
+  await apply.click();
+  expect(await ha.calls()).toEqual([
+    [
+      "text",
+      "set_value",
+      { entity_id: slot, value: "-2000:2000;2000:2000;2000:4000;0:4750;-2000:4000" },
+    ],
+  ]);
+});
+
+test("removing the selected corner preserves at least three points", async ({ page, hasTouch }) => {
+  const ha = await editor(page);
+  const remove = page.getByRole("button", { name: "Remove point", exact: true });
+  await tapMap(page, hasTouch, -2, 2);
+  await remove.click();
+  await expect(page.locator("[data-vertex]")).toHaveCount(3);
+  await tapMap(page, hasTouch, 2, 2);
+  await expect(remove).toBeDisabled();
+  expect(await ha.calls()).toEqual([]);
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: slot, value: "2000:2000;2000:4000;-2000:4000" }],
+  ]);
+});
+
+test("cancelling placement or removing an inserted point leaves the saved zone untouched", async ({
+  page,
+  hasTouch,
+}) => {
+  const ha = await editor(page);
+  const picker = page.getByRole("combobox", { name: "Zone" }).locator("option:checked");
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await tapMap(page, hasTouch, 0, 2);
+  await page.getByRole("button", { name: "Cancel point placement" }).click();
+  await expect(page.locator("[data-vertex]")).toHaveCount(4);
+  await tapMap(page, hasTouch, 0, 2);
+  await tapMap(page, hasTouch, 0, 1);
+  await expect(picker).toHaveText("Zone 1 •");
+  await expect(apply).toBeEnabled();
+  await tapMap(page, hasTouch, 0, 1);
+  await page.getByRole("button", { name: "Remove point", exact: true }).click();
+  await expect(picker).toHaveText("Zone 1");
+  await expect(apply).toBeDisabled();
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("short edges select the nearest corner and cannot edit a replacement polygon", async ({
+  page,
+  hasTouch,
+}) => {
+  const ha = await editor(page, "-2000:2000;-1750:2250;2000:2000;2000:4000;-2000:4000");
+  await tapMap(page, hasTouch, -2, 2);
+  await expect(page.getByText("Point 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add point", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("place the new point");
+  await ha.report(proStates({ polygon_zone_1: saved }));
+  await expect(page.getByRole("status")).toBeHidden();
+  await tapMap(page, hasTouch, -1, 1);
+  await expect(page.locator("[data-vertex]")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("the twentieth point prevents further insertions on the map and in coordinates", async ({
+  page,
+  hasTouch,
+}) => {
+  const polygon = Array.from({ length: 20 }, (_, i) => {
+    const angle = (i * Math.PI) / 10;
+    return `${Math.round(2000 * Math.cos(angle))}:${3000 + Math.round(2000 * Math.sin(angle))}`;
+  }).join(";");
+  const ha = await editor(page, polygon);
+  await expect(page.locator("[data-insert]")).toHaveCount(0);
+  await tapMap(page, hasTouch, 2, 3);
+  await expect(page.getByRole("button", { name: "Add point", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Deselect point" }).click();
+  await page.getByRole("button", { name: "Coordinates" }).click();
+  await expect(page.getByRole("button", { name: "Insert after vertex 20" })).toBeDisabled();
+  expect(await ha.calls()).toEqual([]);
+});
+
 test("drag a rectangle, then drag an edge handle to insert a corner", async ({ page }) => {
   const ha = await editor(page, "");
   await page.getByRole("button", { name: "Rectangle" }).click();

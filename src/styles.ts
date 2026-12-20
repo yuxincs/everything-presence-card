@@ -114,6 +114,11 @@ export const styles = /* css */ `
   .tools, .mode-note { flex-wrap: wrap; }
   .tools { justify-content: start; gap: 0; }
   .tools > :last-child { margin-inline-start: auto; }
+  .point-tools > span { flex: 1; }
+  .point-tools [data-action=deselect] { min-width: 36px; }
+  @container (max-width: 390px) {
+    .point-tools { font-size: var(--ha-font-size-s); }
+  }
   .vertices { max-height: 210px; overflow: auto; }
   .vertex-row {
     display: grid;
@@ -191,6 +196,12 @@ export const styles = /* css */ `
   .handle.insert { cursor: copy; color: var(--primary-color); }
   .handle:active { cursor: grabbing; }
   .vertex { fill: var(--card-background-color); stroke: var(--primary-text-color); stroke-width: 1.5; }
+  .picked .vertex { fill: var(--primary-color); stroke: var(--text-primary-color); stroke-width: 2; }
+  .picked circle:first-of-type { fill: var(--primary-color); fill-opacity: .28; }
+  .insert-edge { stroke: var(--primary-color); stroke-width: 4; }
+  .edit:has(.insert-edge), .edit:has(.insert-edge) * { cursor: crosshair; }
+  .edit .zone:not(.selected), .edit .target { opacity: .5; }
+  .edit .insert .vertex { stroke: var(--primary-color); }
 
   @container (max-width: 450px) {
     .halo { r: 15px; }

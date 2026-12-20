@@ -8,7 +8,14 @@ import icon from "./icon.svg" with { type: "text" };
 import { radarMap, radarPlot, type MapMode } from "./radar.ts";
 import { styles } from "./styles.ts";
 import { TargetTrails } from "./trails.ts";
-import type { CardConfig, HomeAssistant, Point, ServiceCall, Zone } from "./types.ts";
+import type {
+  CardConfig,
+  HomeAssistant,
+  Point,
+  PointSelection,
+  ServiceCall,
+  Zone,
+} from "./types.ts";
 import { beginGesture, type Gesture } from "./zone-gestures.ts";
 import { syncZone, zoneControls, type Draft, type ZoneView } from "./zones.ts";
 
@@ -85,6 +92,7 @@ export class EverythingPresenceCard extends HTMLElement {
   private readonly expanded = new Set<string>();
   private applied = false;
   private drag: Gesture | undefined;
+  private selection: PointSelection | undefined;
   private snap = false;
   private exported = "";
   private pending = false;
@@ -115,7 +123,14 @@ export class EverythingPresenceCard extends HTMLElement {
       if (this.pending || this.drag || !this.current || this.mode === "view") return;
       const { points, draft } = this.current;
       if (draft?.clear || draft?.awaiting !== undefined) return;
-      this.drag = beginGesture(event, this.mode, points, this.map.bounds, this.snap);
+      this.drag = beginGesture(
+        event,
+        this.mode,
+        points,
+        this.map.bounds,
+        this.snap,
+        this.selection,
+      );
       const field = this.root.activeElement;
       if (this.drag && field instanceof HTMLElement && field.matches("[data-coordinate]"))
         field.blur();
@@ -233,6 +248,7 @@ export class EverythingPresenceCard extends HTMLElement {
     this.coordinatesOpen = false;
     this.applied = false;
     this.drag = undefined;
+    this.selection = undefined;
     this.exported = "";
     this.error = "";
     this.render();
@@ -240,11 +256,18 @@ export class EverythingPresenceCard extends HTMLElement {
 
   private edit(points: Point[], clear = false) {
     if (!this.current) return;
-    const { zone, draft, state } = this.current;
+    this.selection = undefined;
+    const { zone, draft, state, reported } = this.current;
     // Start from the value displayed when editing began, even if a device
     // update arrived while the input was focused or the pointer was captured.
     const source = draft ? draft.source : state?.state;
-    this.drafts.set(zone, clear ? { source, points: [], clear: true } : { source, points });
+    const restored =
+      !clear &&
+      source === state?.state &&
+      points.length === reported.length &&
+      points.every(([x, y], i) => reported[i]?.[0] === x && reported[i]?.[1] === y);
+    if (restored) this.drafts.delete(zone);
+    else this.drafts.set(zone, clear ? { source, points: [], clear: true } : { source, points });
     this.exported = "";
     this.error = "";
   }
@@ -263,6 +286,7 @@ export class EverythingPresenceCard extends HTMLElement {
     const zones = this.zones.map((zone) => syncZone(zone, states, this.drafts));
     this.map = radarMap(entities, states, zones);
     const current = zones[selected];
+    if (current?.state?.state !== this.current?.state?.state) this.selection = undefined;
     if (
       current &&
       this.current?.zone === current.zone &&
@@ -291,6 +315,7 @@ export class EverythingPresenceCard extends HTMLElement {
       detailed: this.zonesOpen || showSignals,
       invalid: !!controls && !!controls.shapeError,
       snap: this.snap,
+      selection: this.selection,
     });
     const needsDevice = !config.device_id && !config.entity_prefix;
     let setup = "";
@@ -328,7 +353,11 @@ export class EverythingPresenceCard extends HTMLElement {
     const actions = this.update(
       "actions",
       current && controls
-        ? this.zoneBar(zones, current, !!controls.write && !incomplete)
+        ? this.zoneBar(
+            zones,
+            current,
+            !!controls.write && !incomplete && this.selection?.kind !== "edge",
+          )
         : this.overviewActions(readings.length > 0, !!current),
     );
     const select = actions?.querySelector("select");
@@ -453,6 +482,18 @@ export class EverythingPresenceCard extends HTMLElement {
       <button class="destination" data-more="${esc(zone.entity)}">${esc(zone.entity)}</button>`;
   }
 
+  private pointTools(selection: PointSelection, count: number) {
+    const placing = selection.kind === "edge";
+    const content = placing
+      ? `<span role="status">Tap the map to place the new point</span>`
+      : `<span>Point ${selection.index + 1}</span>
+         ${action("add-point", "Add point", { disabled: count >= NATIVE_LIMIT })}
+         ${action("remove-point", "Remove point", { disabled: count <= 3 })}`;
+    return `<div class="tools point-tools">${content}
+      ${iconButton("close", placing ? "Cancel point placement" : "Deselect point", 'data-action="deselect"')}
+    </div>`;
+  }
+
   private editTools(
     { points, reported, draft, zone }: ZoneView,
     controls: ReturnType<typeof zoneControls>,
@@ -479,7 +520,8 @@ export class EverythingPresenceCard extends HTMLElement {
       ${action("coordinates", "Coordinates", { expanded: this.coordinatesOpen })}
       ${!drawing && reported.length ? action("clear", "Delete zone") : ""}
     </div>`;
-    return `${tools}
+    const selection = this.selection;
+    return `${selection ? this.pointTools(selection, points.length) : tools}
     ${needPoints ? `<p class="guidance" role="status">${guidance}</p>` : ""}
     ${
       enable
@@ -500,7 +542,7 @@ export class EverythingPresenceCard extends HTMLElement {
       <${input} type="number" step="0.01" aria-label="Vertex ${i + 1} X" accessible-label="Vertex ${i + 1} X" data-coordinate="${i},0" value="${x}"></${input}>
       <${input} type="number" step="0.01" aria-label="Vertex ${i + 1} Y" accessible-label="Vertex ${i + 1} Y" data-coordinate="${i},1" value="${y}"></${input}>
       ${iconButton("plus", `Insert after vertex ${i + 1}`, `data-after="${i}" ${points.length >= NATIVE_LIMIT || this.mode !== "edit" ? "disabled" : ""}`)}
-      ${iconButton("close", `Remove vertex ${i + 1}`, `data-remove="${i}"`)}
+      ${iconButton("close", `Remove vertex ${i + 1}`, `data-remove="${i}" ${points.length <= 3 && this.mode === "edit" ? "disabled" : ""}`)}
     </div>`,
     );
     return `<div class="vertex-row"><span>#</span><span>X (m)</span><span>Y (m)</span></div>
@@ -544,6 +586,7 @@ export class EverythingPresenceCard extends HTMLElement {
       )
         throw new Error("This entity no longer belongs to the selected device.");
       this.pending = true;
+      this.selection = undefined;
       this.error = "";
       this.render();
       await this.ha.callService(...call);
@@ -611,6 +654,17 @@ export class EverythingPresenceCard extends HTMLElement {
     const { zone, points, draft } = this.current;
     if (draft?.awaiting !== undefined && action !== "reset") return;
     switch (action) {
+      case "deselect":
+        this.selection = undefined;
+        break;
+      case "add-point":
+        if (this.selection?.kind === "vertex" && points.length < NATIVE_LIMIT)
+          this.selection = { kind: "edge", index: this.selection.index };
+        break;
+      case "remove-point":
+        if (this.selection?.kind === "vertex" && points.length > 3)
+          this.edit(points.toSpliced(this.selection.index, 1));
+        break;
       case "zones":
       case "done":
         this.zonesOpen = action === "zones";
@@ -668,8 +722,8 @@ export class EverythingPresenceCard extends HTMLElement {
         if (after !== undefined && points.length < NATIVE_LIMIT) {
           const mid = midpoint(points, Number(after));
           if (mid) this.edit(points.toSpliced(Number(after) + 1, 0, mid));
-        } else if (remove !== undefined) {
-          this.edit(points.filter((_, i) => i !== Number(remove)));
+        } else if (remove !== undefined && (points.length > 3 || this.mode !== "edit")) {
+          this.edit(points.toSpliced(Number(remove), 1));
         }
     }
     this.render();
@@ -699,6 +753,8 @@ export class EverythingPresenceCard extends HTMLElement {
     if (event.type === "pointerup" && drag.points) {
       this.edit(drag.points);
       if (this.mode === "rectangle" && drag.points.length === 4) this.mode = "edit";
+    } else if (event.type === "pointerup") {
+      this.selection = drag.selection;
     }
     this.render();
   }

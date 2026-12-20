@@ -1,10 +1,10 @@
 # Everything Presence Card
 
+[![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
+
 <p align="center">
   <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two numbered targets, detection and exclusion zones, and live signals on the right" />
 </p>
-
-[![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 
 This Home Assistant dashboard card shows what your Everything Presence sensor detects in real time. See whether a room is occupied, follow movement on the radar, and draw separate zones for areas like your desk and sofa.
 

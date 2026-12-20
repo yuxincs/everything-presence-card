@@ -444,6 +444,109 @@ test("all Pro signals stay beside the radar and open their entities", async ({ p
   expect(await ha.calls()).toEqual([]);
 });
 
+test("Pro positions follow the reporting mode and keep their slot numbers", async ({ page }) => {
+  const ha = await openPro(page, {
+    target_tracking_detail: "Targets Position",
+    tracking_presence: "on",
+    target_1_active: "off",
+    target_1_x: "-1100",
+    target_1_y: "2000",
+    target_2_active: "off",
+    target_2_x: "0",
+    target_2_y: "3500",
+    target_3_active: "off",
+    target_3_x: "1200",
+    target_3_y: "2100",
+  });
+  const dots = page.locator("[data-xy-target] text");
+  const summary = page.getByRole("banner");
+  await expect(dots).toHaveText(["1", "2", "3"]);
+  await expect(summary).toContainText("3 targets");
+  const panel = page.getByRole("complementary", { name: "Presence detection signals" });
+  await expect(panel.getByRole("button", { name: /^Target [123]/ })).toHaveCount(3);
+  await expect(panel.getByText("X 0, Y 3.5 m")).toBeVisible();
+  await expect(panel.getByText("Clear")).toHaveCount(0);
+
+  await ha.report(proStates({ target_tracking_detail: "Above + Zone count", target_2_y: "0" }));
+  await expect(dots).toHaveText(["1", "3"]);
+  await expect(summary).toContainText("2 targets");
+  await expect(panel.getByRole("button", { name: "Target 2" })).toContainText("Clear");
+
+  // With flag reporting enabled, an explicit off wins over the previous coordinates.
+  await ha.report(
+    proStates({ target_tracking_detail: "Above + Targets active", target_3_active: "on" }),
+  );
+  await expect(dots).toHaveText(["3"]);
+  await ha.report(proStates({ target_tracking_detail: "None" }));
+  await expect(dots).toHaveCount(0);
+  await expect(panel.getByText("Disabled")).toBeVisible();
+  await panel.getByRole("button", { name: "Target tracking" }).click();
+  expect(await ha.moreInfo()).toBe("select.everything_presence_pro_target_tracking_detail");
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("Pro targets work without active flags and clear on missing or empty positions", async ({
+  page,
+}) => {
+  const ha = await openPro(page, {
+    target_1_x: "0",
+    target_1_y: "1100",
+    target_2_active: "unavailable",
+    target_2_x: "1200",
+    target_2_y: "2200",
+    target_3_x: "0",
+    target_3_y: "0",
+  });
+  const dots = page.locator("[data-xy-target] text");
+  await expect(dots).toHaveText(["1", "2"]);
+  const panel = page.getByRole("complementary", { name: "Presence detection signals" });
+  await expect(panel.getByRole("button", { name: /^Target [123]/ })).toHaveCount(3);
+  await panel.getByRole("button", { name: "Target 1" }).click();
+  expect(await ha.moreInfo()).toBe("sensor.everything_presence_pro_target_1_x");
+  await ha.report(proStates({ target_1_y: "unknown", target_2_x: "unavailable" }));
+  await expect(dots).toHaveCount(0);
+  await expect(panel.getByText("Unavailable")).toHaveCount(2);
+  await ha.report(proStates({ target_3_x: "-1000", target_3_y: "1800" }));
+  await expect(dots).toHaveText(["3"]);
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("Home Assistant distance conversions keep the same Pro target on the radar", async ({
+  page,
+}) => {
+  const ha = await openPro(page, {
+    target_tracking_detail: "Above + Speed and Resolution",
+    target_1_active: "on",
+    target_1_x: "-508",
+    target_1_y: "2540",
+  });
+  const target = page.locator("[data-xy-target]");
+  const before = await target.boundingBox();
+  await ha.report({
+    "sensor.everything_presence_pro_target_1_x": {
+      state: "-20",
+      attributes: { unit_of_measurement: "in" },
+    },
+    "sensor.everything_presence_pro_target_1_y": {
+      state: "100",
+      attributes: { unit_of_measurement: "in" },
+    },
+  });
+  await expect(target).toBeVisible();
+  expect(await target.boundingBox()).toEqual(before);
+  await expect(page.getByRole("img")).toHaveAccessibleDescription("Target 1: X -0.508, Y 2.54 m");
+  await ha.report({
+    "sensor.everything_presence_pro_target_1_y": {
+      state: "10",
+      attributes: { unit_of_measurement: "ft" },
+    },
+  });
+  await expect(page.getByRole("img")).toHaveAccessibleDescription("Target 1: X -0.508, Y 3.048 m");
+  await ha.report(proStates({ target_1_active: "off" }));
+  await expect(target).toHaveCount(0);
+  expect(await ha.calls()).toEqual([]);
+});
+
 test("a focused zone picker keeps receiving Pro target updates", async ({ page }) => {
   await installDashboardPickers(page);
   const ha = await openPro(page, {

@@ -38,11 +38,13 @@ title: Living room
 device_id: "0123456789abcdef0123456789abcdef"
 ```
 
-The card discovers presence signals, targets, radar range, installation angle and polygon zones on the selected device. Enable the corresponding entities on the device in Home Assistant. X/Y tracking needs both coordinates in metres, centimetres or millimetres and an active target signal.
+The card discovers presence signals, targets, radar range, installation angle and polygon zones on the selected device. Enable both **X** and **Y** for each target in Home Assistant. The card accepts millimetres, centimetres, metres, inches and feet.
 
 Existing cards using `entity_prefix` keep working. When registry data is unavailable, the dropdown can still group recognizable entity IDs by prefix. Editing the card does not write to the sensor.
 
 The radar shows numbered targets, zone names and a one-metre grid. Stripes mark exclusion zones. All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
+
+If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** or a higher detail level to report positions. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
 
 ### Edit a zone
 

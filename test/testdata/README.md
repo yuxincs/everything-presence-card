@@ -8,6 +8,8 @@ The Lite and One fixtures contain snapshots or updates for `hass.states`, keyed 
 
 [`proStates`](../pro.ts) maps these definitions to Home Assistant state attributes. The [browser tests](../card.spec.ts) supply simulated readings because the export contains no live values.
 
+All three target slots follow the [Pro firmware’s reporting modes](https://github.com/EverythingSmartHome/everything-presence-pro/blob/v1.3.4/common/ld2450-base.yaml). The tests also replay the same position in millimetres and inches to cover [Home Assistant’s unit conversion](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/util/unit_system.py).
+
 ## Everything Presence Lite
 
 [`lite.json`](lite.json) replays Target 1 from the [ESPHome log in Lite issue #282](https://github.com/EverythingSmartHome/everything-presence-lite/issues/282). The target clears at 14:36:59, reappears at 14:37:01 and moves again that second. The log reports X and Y in whole millimetres. The fixture maps the readings to Home Assistant sensor IDs and converts ON and OFF to `on` and `off`. The final update only changes X and Y.

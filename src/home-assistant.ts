@@ -12,6 +12,10 @@ export function unitScale(state: EntityState | undefined) {
       return 0.01;
     case "mm":
       return 0.001;
+    case "in":
+      return 0.0254;
+    case "ft":
+      return 0.3048;
     default:
       return undefined;
   }

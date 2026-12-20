@@ -20,7 +20,9 @@ type Target = Signal &
     | { distance: number | undefined }
   );
 
-function targetsFor(find: Find, states: States): Target[] {
+function targetsFor(find: Find, states: States, detail: string | undefined): Target[] {
+  // These modes report X/Y but force every Target Active binary sensor off.
+  const positionsOnly = detail === "Targets Position" || detail === "Above + Zone count";
   const targets = [1, 2, 3].flatMap((slot) => {
     const stems = [
       `target_${slot}`,
@@ -41,11 +43,15 @@ function targetsFor(find: Find, states: States): Target[] {
       stems.flatMap((s) => [s + "_active", s + "_presence", s + "_present"]),
     );
     const flag = active && states[active]?.state;
-    const entity = active ?? xId ?? yId;
+    const useFlag = !positionsOnly && (flag === "on" || flag === "off");
+    const entity = useFlag ? active : (xId ?? yId ?? active);
     if (!entity) return [];
     const x = xId ? metres(states[xId]) : undefined;
     const y = yId ? metres(states[yId]) : undefined;
-    const state = flag || "unavailable";
+    // Empty slots are (0, 0). A target directly ahead has X = 0.
+    let state = "unavailable";
+    if (useFlag) state = flag;
+    else if (x !== undefined && y !== undefined) state = x === 0 && y === 0 ? "off" : "on";
     return [{ name: `Target ${slot}`, slot, x, y, entity, state }];
   });
   if (targets.length) return targets;
@@ -141,12 +147,17 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
       (a, b) => a.type.localeCompare(b.type) || a.slot - b.slot || a.entity.localeCompare(b.entity),
     );
 
-  const targets = targetsFor(find, states);
+  const detailId = find("select", ["target_tracking_detail", "tracking_behaviour"]);
+  const detail = detailId && states[detailId]?.state;
+  const targets = detail === "None" ? [] : targetsFor(find, states, detail);
   const signals: Signal[] = [];
   for (const [name, shortName, suffixes] of signalGroups) {
     const entity = find("binary_sensor", suffixes);
     if (entity)
       signals.push({ name, shortName, entity, state: states[entity]?.state ?? "unavailable" });
+  }
+  if (detailId && detail === "None") {
+    signals.push({ name: "Target tracking", entity: detailId, state: "disabled" });
   }
   for (const target of targets) {
     if (!signals.some((s) => s.entity === target.entity)) signals.push(target);

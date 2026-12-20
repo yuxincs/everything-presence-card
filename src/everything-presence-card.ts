@@ -44,6 +44,7 @@ const presenceLabels: Record<string, string> = {
   off: "Clear",
   unknown: "Unknown",
   unavailable: "Unavailable",
+  disabled: "Disabled",
 };
 
 export class EverythingPresenceCard extends HTMLElement {

@@ -3,7 +3,7 @@
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two targets, four detection zones, an entry and controls for signals and zone editing" />
+  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two target trails, four detection zones, two striped exclusion zones and a doorway" />
 </p>
 
 This card shows movement and occupancy on a live radar in Home Assistant. Draw detection zones around seating areas, exclusion zones to ignore movement from fans, and entry zones across doorways.

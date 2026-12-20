@@ -1,6 +1,6 @@
 import { EverythingPresenceCard } from "../src/everything-presence-card.ts";
 import type { HomeAssistant } from "../src/types.ts";
-import { livingRoom } from "./living-room.ts";
+import { livingRoom, movement, sampleMs } from "./living-room.ts";
 import { installPreviewTheme } from "./theme.ts";
 
 const styleControls = installPreviewTheme();
@@ -17,21 +17,32 @@ card.setConfig(config);
 const { devices, entities } = livingRoom;
 let states = livingRoom.states;
 
+const report = (changes: HomeAssistant["states"]) => {
+  states = { ...states, ...changes };
+  card.hass = { states, devices, entities, callService };
+};
+
 // Simulate Home Assistant readback. Reloading the page restores the sample data.
 const callService: HomeAssistant["callService"] = (...args) => {
   const [domain, service, data] = args;
   if (domain !== "text" || service !== "set_value") throw new Error("Unsupported preview action.");
-  states = {
-    ...states,
+  report({
     [data.entity_id]: { state: data.value, attributes: states[data.entity_id]?.attributes ?? {} },
-  };
-  card.hass = { states, devices, entities, callService };
+  });
 };
 
 card.addEventListener("hass-more-info", ({ detail: { entityId } }) => {
   window.alert(`${entityId}\n${states[entityId]?.state ?? "Not found"}`);
 });
-card.hass = { states, devices, entities, callService };
+report({});
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let step = 0;
+setInterval(() => {
+  if (document.hidden || dialog.open || reducedMotion.matches) return;
+  step = (step + 1) % movement.length;
+  report(movement[step]!);
+}, sampleMs);
 
 // The dashboard owns the edit dialog. The card only supplies the editor element.
 edit.addEventListener("click", () => {

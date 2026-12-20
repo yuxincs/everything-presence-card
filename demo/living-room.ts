@@ -6,28 +6,56 @@ function state(value: string, unit?: string): EntityState {
 
 const config: CardConfig = { device_id: "living-room" };
 
+// X and Y in millimetres for each target, plus the active presence sensors.
+export const sampleMs = 400;
+const positions = [
+  [-4080, 2900, 410, 1300, "entry"],
+  [-3760, 2990, 610, 1460, "entry"],
+  [-3400, 3030, 800, 1710, "entry"],
+  [-3050, 3030, 930, 2020],
+  [-2710, 2990, 1030, 2430],
+  [-2320, 2970, 1260, 2740],
+  [-2000, 3030, 1580, 3010],
+  [-1780, 3190, 1800, 3310],
+  [-1690, 3470, 1840, 3690, "zones"],
+  [-1580, 3790, 1670, 4030, "zones"],
+  [-1400, 4050, 1250, 4300, "zones"],
+] as const;
+
+function target(slot: number, x: number, y: number, speed: number) {
+  const id = `sensor.living_room_target_${slot}`;
+  return {
+    [`${id}_x`]: state(String(x), "mm"),
+    [`${id}_y`]: state(String(y), "mm"),
+    [`${id}_distance`]: state(Math.hypot(x, y).toFixed(0), "mm"),
+    [`${id}_angle`]: state(((Math.atan2(x, y) * 180) / Math.PI).toFixed(0), "°"),
+    [`${id}_speed`]: state(speed.toFixed(2), "m/s"),
+  };
+}
+
+// Walk back and forth, pausing for one sample at each end.
+const route = [...positions.toReversed(), ...positions];
+export const movement = route.map(([x1, y1, x2, y2, occupied], i) => {
+  const [lastX1, lastY1, lastX2, lastY2] = route.at(i - 1)!;
+  return {
+    ...target(1, x1, y1, Math.hypot(x1 - lastX1, y1 - lastY1) / sampleMs),
+    ...target(2, x2, y2, Math.hypot(x2 - lastX2, y2 - lastY2) / sampleMs),
+    "binary_sensor.living_room_zone_1_occupancy": state(occupied === "zones" ? "on" : "off"),
+    "binary_sensor.living_room_zone_2_occupancy": state(occupied === "zones" ? "on" : "off"),
+    "binary_sensor.living_room_entry_1_presence": state(occupied === "entry" ? "on" : "off"),
+  };
+});
+
 const states: HomeAssistant["states"] = {
   "binary_sensor.living_room_occupancy": state("on"),
   "binary_sensor.living_room_mmwave": state("on"),
   "binary_sensor.living_room_motion": state("off"),
-  "binary_sensor.living_room_zone_1_occupancy": state("on"),
-  "binary_sensor.living_room_zone_2_occupancy": state("on"),
   "binary_sensor.living_room_zone_3_occupancy": state("off"),
   "binary_sensor.living_room_zone_4_occupancy": state("off"),
-  "binary_sensor.living_room_entry_1_presence": state("off"),
   "binary_sensor.living_room_assumed_present": state("off"),
   "binary_sensor.living_room_target_1_active": state("on"),
-  "sensor.living_room_target_1_x": state("-1400", "mm"),
-  "sensor.living_room_target_1_y": state("4050", "mm"),
-  "sensor.living_room_target_1_distance": state("4285", "mm"),
-  "sensor.living_room_target_1_angle": state("-19", "°"),
-  "sensor.living_room_target_1_speed": state("0.28", "m/s"),
   "binary_sensor.living_room_target_2_active": state("on"),
-  "sensor.living_room_target_2_x": state("1250", "mm"),
-  "sensor.living_room_target_2_y": state("4300", "mm"),
-  "sensor.living_room_target_2_distance": state("4478", "mm"),
-  "sensor.living_room_target_2_angle": state("16", "°"),
-  "sensor.living_room_target_2_speed": state("0", "m/s"),
+  ...movement[0],
   "number.living_room_max_distance": state("6", "m"),
   "switch.living_room_polygon_mode": state("on"),
   "text.living_room_polygon_zone_1": state(

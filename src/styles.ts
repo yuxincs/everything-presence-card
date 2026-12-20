@@ -67,6 +67,7 @@ export const styles = /* css */ `
   #signals small { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
   @container (max-width: 580px) {
     #overview { gap: var(--ha-space-2); }
+    #overview:has([data-map]:is(.edit, .drawing)) #signals { display: none; }
     #signals { flex-basis: clamp(108px, 26cqi, 124px); }
     #signals button { min-height: 26px; font-size: var(--ha-font-size-s); padding-block: 2px; }
     #signals [data-target] { min-height: 38px; }
@@ -86,7 +87,7 @@ export const styles = /* css */ `
   .vertices { max-height: 210px; overflow: auto; }
   .vertex-row {
     display: grid;
-    grid-template-columns: 2ch minmax(0, 1fr) minmax(0, 1fr) 40px;
+    grid-template-columns: 2ch minmax(0, 1fr) minmax(0, 1fr) 40px 40px;
     align-items: center;
     gap: var(--ha-space-2);
     padding-block: var(--ha-space-1);
@@ -111,6 +112,9 @@ export const styles = /* css */ `
     font-size: clamp(8px, 22px - 2.5cqi, 16px);
   }
   [data-map].drawing { touch-action: none; cursor: crosshair; }
+  [data-map].edit { touch-action: none; }
+  .edit [data-selected-zone] { cursor: move; }
+  .edit .selected .zone-name { pointer-events: none; }
   .axis, .spec { fill: var(--secondary-text-color); }
   .spec { text-anchor: end; }
   [data-coverage], .ring, polygon, .range-arc { vector-effect: non-scaling-stroke; }
@@ -144,6 +148,7 @@ export const styles = /* css */ `
   .target text { font-weight: var(--ha-font-weight-bold); font-size: 10px; fill: var(--text-light-primary-color); }
   .range-arc { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 5 3; }
   .handle { cursor: grab; touch-action: none; }
+  .handle.insert { cursor: copy; color: var(--primary-color); }
   .handle:active { cursor: grabbing; }
   .vertex { fill: var(--card-background-color); stroke: var(--primary-text-color); stroke-width: 1.5; }
 
@@ -152,7 +157,10 @@ export const styles = /* css */ `
     .dot { r: 10px; }
     .target text { font-size: 12px; }
     .vertex { r: 5.5px; }
-    .handle circle:first-of-type { r: 16px; }
+    .handle:not(.insert) circle:first-of-type { r: 14px; }
+  }
+  @container (max-width: 380px) {
+    .zone-name .long { display: none; }
   }
   @container (max-width: 300px) {
     .halo { r: 19px; }

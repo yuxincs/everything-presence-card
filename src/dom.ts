@@ -30,18 +30,21 @@ export function action(
     primary,
     disabled,
     expanded,
-  }: { primary?: boolean; disabled?: boolean; expanded?: boolean } = {},
+    pressed,
+  }: { primary?: boolean; disabled?: boolean; expanded?: boolean; pressed?: boolean } = {},
 ) {
   const tag = customElements.get("ha-button") ? "ha-button" : "button";
   const toggle = expanded === undefined ? "" : `aria-expanded="${expanded}"`;
+  const state = pressed === undefined ? "" : `aria-pressed="${pressed}"`;
   return `<${tag} data-action="${name}" appearance="${primary ? "accent" : "plain"}"
-    ${toggle} ${disabled ? "disabled" : ""}>${label}</${tag}>`;
+    ${toggle} ${state} ${disabled ? "disabled" : ""}>${label}</${tag}>`;
 }
 
 export function iconButton(icon: string, label: string, attributes: string) {
   if (customElements.get("ha-icon-button") && customElements.get("ha-icon"))
     return `<ha-icon-button label="${label}" ${attributes}><ha-icon icon="mdi:${icon}"></ha-icon></ha-icon-button>`;
-  return `<button aria-label="${label}" ${attributes}>${icon === "undo" ? "↶" : "×"}</button>`;
+  const symbol = icon === "undo" ? "↶" : icon === "plus" ? "+" : "×";
+  return `<button aria-label="${label}" ${attributes}>${symbol}</button>`;
 }
 
 export function coordinateValue(field: Element) {

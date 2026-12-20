@@ -7,6 +7,7 @@ import type { Bounds, Point, ServiceCall, States, Zone } from "./types.ts";
 export interface Draft {
   points: Point[];
   source: string | undefined;
+  mode?: "edit" | "draw" | "rectangle";
   clear?: true;
   awaiting?: string;
 }

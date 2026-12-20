@@ -3,18 +3,21 @@ import { esc } from "./dom.ts";
 import {
   MAP_PADDING,
   MAP_WIDTH,
+  NATIVE_LIMIT,
   PLOT_WIDTH,
+  SNAP_STEP,
   mapProjection,
+  midpoint,
   radarArc,
   targetCoverage,
 } from "./geometry.ts";
 import { metres, reading, unitScale } from "./home-assistant.ts";
 import type { TargetTrails } from "./trails.ts";
 import type { Bounds, EntityState, Point, Radar, States } from "./types.ts";
-import type { ZoneView } from "./zones.ts";
+import type { Draft, ZoneView } from "./zones.ts";
 
 type Projection = ReturnType<typeof mapProjection>;
-export type MapMode = "view" | "edit" | "draw";
+export type MapMode = "view" | NonNullable<Draft["mode"]>;
 
 function maximumMetres(state: EntityState | undefined) {
   const scale = unitScale(state);
@@ -160,7 +163,11 @@ function zoneShape(
     const x = Math.max(margin, Math.min(MAP_WIDTH - margin, center));
     const top = Math.min(...points.map(([, y]) => projection.sy(y)));
     const y = top < MAP_PADDING + 18 ? Math.max(MAP_PADDING, top) + 16 : top - 6;
-    label = `<text class="zone-name" x="${x}" y="${y}">${esc(name)}</text>`;
+    const text = esc(name).replace(
+      /^Exclusion Zone /,
+      'Excl<tspan class="long">usion Zone</tspan> ',
+    );
+    label = `<text class="zone-name" x="${x}" y="${y}">${text}</text>`;
   }
   return `<g class="zone ${zone.type} ${selected ? "selected" : ""} ${selected && invalid ? "invalid" : ""}" data-zone-index="${index}" ${occupied ? "data-occupied" : ""}>
     <title>${esc(zone.name)} · ${zone.type}${occupied ? " · occupied" : ""}${draft ? " · draft" : ""}</title>
@@ -202,8 +209,9 @@ function axes(b: Bounds, p: Projection) {
   return `<g class="axis">${xLabels.join("")}${yLabels.join("")}</g>`;
 }
 
-function handles(points: Point[], { sx, sy }: Projection) {
-  return points
+export function handles(points: Point[], projection: Projection, editing: boolean) {
+  const { sx, sy, scale } = projection;
+  const corners = points
     .map(
       ([x, y], i) => `<g class="handle" data-vertex="${i}" transform="translate(${sx(x)} ${sy(y)})">
     <title>Vertex ${i + 1}: ${x}, ${y} m</title>
@@ -212,6 +220,19 @@ function handles(points: Point[], { sx, sy }: Projection) {
   </g>`,
     )
     .join("");
+  if (!editing || points.length < 3 || points.length >= NATIVE_LIMIT) return corners;
+  const inserts = points.map(([x, y], i) => {
+    const mid = midpoint(points, i);
+    // Short edges are still editable from Coordinates.
+    if (!mid || Math.hypot(mid[0] - x, mid[1] - y) * scale < 20) return "";
+    return `<g class="handle insert" data-insert="${i}" transform="translate(${sx(mid[0])} ${sy(mid[1])})">
+      <title>Insert a corner after vertex ${i + 1}</title>
+      <circle r="9" fill="transparent"/>
+      <circle class="vertex" r="5.5"/>
+      <path d="M-3 0h6M0 -3v6" stroke="currentColor" stroke-width="1.5"/>
+    </g>`;
+  });
+  return inserts.join("") + corners;
 }
 
 export function radarPlot(
@@ -222,6 +243,7 @@ export function radarPlot(
   mode: MapMode,
   invalid: boolean,
   trails: TargetTrails,
+  snap: boolean,
 ) {
   const projection = mapProjection(bounds);
   const { sx, sy, height, viewHeight, scale } = projection;
@@ -237,15 +259,18 @@ export function radarPlot(
     return zoneShape(view, i, projection, i === selected, invalid, occupied);
   });
   const positions = zones[selected]?.points ?? [];
+  if (mode === "edit" && shapes[selected]) shapes.push(...shapes.splice(selected, 1));
+  const drawing = mode === "draw" || mode === "rectangle";
+  const gridStep = snap && mode !== "view" ? scale * SNAP_STEP : scale;
   const cx = sx(radar.x);
   const cy = sy(radar.y);
   const markers = targets.filter((t) => t.marker);
-  const svg = `<svg data-map class="${mode === "draw" ? "drawing" : ""}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
+  const svg = `<svg data-map class="${drawing ? "drawing" : mode}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
       role="img" aria-label="Radar coverage, targets and polygon map">
       <desc id="target-diagnostics">${esc(labels.join("; "))}</desc>
       <defs>
-        <pattern id="grid" width="${scale}" height="${scale}" ${origin} patternUnits="userSpaceOnUse">
-          <path d="M ${scale} 0 L 0 0 0 ${scale}" fill="none" stroke="currentColor" stroke-opacity=".22"/>
+        <pattern id="grid" width="${gridStep}" height="${gridStep}" ${origin} patternUnits="userSpaceOnUse">
+          <path d="M ${gridStep} 0 L 0 0 0 ${gridStep}" fill="none" stroke="currentColor" stroke-opacity=".22"/>
         </pattern>
         <pattern id="exclude" width="6" height="6" patternUnits="userSpaceOnUse">
           <path d="M0 6 L6 0 M-1 1 L1 -1 M5 7 L7 5" stroke="var(--error-color)" stroke-opacity=".45"/>
@@ -264,7 +289,7 @@ export function radarPlot(
       </g>
       ${trails.render(projection)}
       ${markers.map((t) => t.marker).join("")}
-      ${mode === "view" ? "" : handles(positions, projection)}
+      ${mode === "view" ? "" : `<g data-handles>${handles(positions, projection, mode === "edit")}</g>`}
     </svg>`;
   return { svg, targets, count: markers.length };
 }

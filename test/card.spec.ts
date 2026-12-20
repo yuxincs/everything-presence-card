@@ -513,7 +513,6 @@ test("Pro entry zones can be edited independently of detection and exclusion zon
   await ha.report(proStates({ zone_1_presence: "on", entry_2_presence: "off" }));
   await expect(map).toHaveAccessibleDescription("Zone 1 occupied");
   await expect(page.locator("[data-occupied] .zone-name")).toHaveText("Zone 1");
-  await expect(entry).toHaveAccessibleDescription("Clear");
   await ha.report(proStates({ zone_1_presence: "unavailable" }));
   await expect(page.locator("[data-occupied]")).toHaveCount(0);
   expect(await ha.calls()).toEqual([]);
@@ -524,6 +523,7 @@ test("Pro entry zones can be edited independently of detection and exclusion zon
   ]);
   await ha.report(proStates({ polygon_entry_2: value }));
   await expect(page.getByRole("status")).toHaveText("Applied");
+  await expect(entry).toHaveAccessibleDescription("Clear");
 });
 
 test("assumed presence reports the device hold under Occupancy without inventing a target", async ({

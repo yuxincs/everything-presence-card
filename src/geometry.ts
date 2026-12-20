@@ -126,7 +126,8 @@ export function validatePolygon(points: Point[], bounds?: Bounds, maxVertices = 
     const b = points[i + 1] ?? first;
     if (points.some((p, j) => j !== i && Math.hypot(p[0] - a[0], p[1] - a[1]) < EPS))
       return "Vertices must be distinct.";
-    if (Math.abs(cross(previous, a, b)) < EPS) return "Remove collinear vertices.";
+    if (Math.abs(cross(previous, a, b)) < EPS)
+      return `Move vertex ${i + 1} off the straight edge or remove it.`;
     area += a[0] * b[1] - b[0] * a[1];
     for (let j = i + 2; j < points.length; j++) {
       if (i === 0 && j === points.length - 1) continue;
@@ -142,6 +143,39 @@ export function validatePolygon(points: Point[], bounds?: Bounds, maxVertices = 
 export const MAP_WIDTH = 400;
 export const MAP_PADDING = 24;
 export const PLOT_WIDTH = MAP_WIDTH - 2 * MAP_PADDING;
+export const SNAP_STEP = 0.25;
+
+export function rectangle([ax, ay]: Point, [bx, by]: Point): Point[] {
+  if (ax === bx || ay === by) return [[ax, ay]];
+  return [
+    [ax, ay],
+    [bx, ay],
+    [bx, by],
+    [ax, by],
+  ];
+}
+
+export function midpoint(points: Point[], after: number): Point | undefined {
+  const a = points[after];
+  const b = points[(after + 1) % points.length];
+  if (!a || !b) return;
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+// Bound the translation itself so the polygon keeps its shape at the plot edge.
+export function moveZone(points: Point[], start: Point, end: Point, b: Bounds): Point[] {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const dx = Math.max(
+    b.x_min - Math.min(...xs),
+    Math.min(b.x_max - Math.max(...xs), end[0] - start[0]),
+  );
+  const dy = Math.max(
+    b.y_min - Math.min(...ys),
+    Math.min(b.y_max - Math.max(...ys), end[1] - start[1]),
+  );
+  return points.map(([x, y]) => [Number((x + dx).toFixed(6)), Number((y + dy).toFixed(6))]);
+}
 
 export function mapProjection(b: Bounds) {
   const scale = PLOT_WIDTH / (b.x_max - b.x_min);

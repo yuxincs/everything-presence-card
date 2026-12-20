@@ -64,14 +64,18 @@ If the setting is unavailable, the card checks for a matching read-only range se
 
 ### Draw or edit a zone
 
-1. Choose a slot below the radar or tap an existing zone on the map. Depending on your device, the dropdown lists **Zone 1** through **Zone 4**, **Exclusion Zone 1** and **Exclusion Zone 2**, and **Entry 1** and **Entry 2**.
-2. Choose **Edit zone** to drag a corner, or **Draw zone** to start an empty zone. Tap at least three distinct points and keep the edges from crossing. **Redraw** replaces an existing shape.
+1. Choose a slot below the radar or tap an existing zone on the map. Depending on your device, the dropdown lists **Zone 1–4**, **Exclusion Zone 1–2** and **Entry 1–2**. Place entry zones across doorways so the sensor can recognize likely exits.
+2. Choose **Draw zone** for an empty slot or **Edit zone** for an existing one. On narrow cards, the map expands to use the space normally occupied by signals.
+   - For a polygon, tap at least three points, then choose **Finish drawing**. Keep the edges from crossing.
+   - For a rectangle, choose **Rectangle**, then drag or tap two opposite corners. The card saves it as a four-point polygon.
+   - Drag the inside of a zone to move it. Drag a corner to reshape it or drag **+** on an edge to add a corner. Use **Redraw** to replace the shape.
+   - Turn on **Snap ¼ m** to draw and move in quarter-metre steps. **Coordinates** still accepts precise values.
 3. Check the destination entity below the controls. If needed, **Enable polygon mode** switches the sensor from rectangular to polygon zones.
 4. Choose **Apply**. The dot beside the zone name clears and **Applied** appears when Home Assistant reports the saved coordinates.
 
 To clear a saved zone, choose **Edit zone → Delete zone**. Check the selected slot and choose **Apply deletion** or **Cancel**. An unfinished drawing cannot clear a saved zone.
 
-Open **Coordinates** to enter exact values in metres. The device accepts up to 20 vertices per zone. If the device changes while you edit, the card blocks the write. Choose **Export points** to copy your draft before using **Reload** to read the new device state.
+Open **Coordinates** to enter exact values in metres. Use **+** to insert a vertex after a row and move it off the straight edge, or **×** to remove a vertex. The device accepts up to 20 vertices per zone. If the device changes while you edit, the card blocks the write. Choose **Export points** to copy your draft before using **Reload** to read the new device state.
 
 ## Development
 

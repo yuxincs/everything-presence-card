@@ -76,6 +76,14 @@ const signalGroups: [string, string, string[]][] = [
   ["PIR motion", "PIR", ["motion", "pir"]],
 ];
 
+const trackingRanges = ["tracking_detection_range", "tracking_max_distance", "ld2450_max_distance"];
+const maxDistances = [
+  "max_distance",
+  "mmwave_max_distance",
+  "mmwave_maximum_distance",
+  "mmwave_distance_max",
+];
+
 export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: string[]) {
   const { device_id, entity_prefix } = config;
   const device = device_id ? hass?.devices?.[device_id] : undefined;
@@ -170,17 +178,18 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     "tracking_polygon_zones",
     "tracking_polygon_mode",
   ]);
-  // Prefer tracking range on dual-radar devices.
-  const range = find("number", [
-    "tracking_detection_range",
-    "tracking_max_distance",
-    "ld2450_max_distance",
-    "max_distance",
-    "mmwave_max_distance",
-    "mmwave_maximum_distance",
-    "mmwave_distance_max",
-    "mmwave_distance",
-  ]);
+  // The Pro's static radar has a separate range and cannot locate targets.
+  const trackingIds = [find("number", trackingRanges), find("sensor", trackingRanges)].filter(
+    (id) => id !== undefined,
+  );
+  const tracking =
+    !!detailId || trackingIds.length > 0 || slots.length > 0 || targets.some((t) => "slot" in t);
+  // A sensor called "mmwave_distance" may report a moving target's distance.
+  const ranges = trackingIds.length
+    ? trackingIds
+    : [find("number", [...maxDistances, "mmwave_distance"]), find("sensor", maxDistances)].filter(
+        (id) => id !== undefined,
+      );
   const angle = find("number", [
     "tracking_sensor_angle",
     "ld2450_installation_angle",
@@ -194,7 +203,8 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     targets,
     signals,
     mode,
-    range,
+    tracking,
+    ranges,
     angle,
     ids: tracked ?? [],
   };

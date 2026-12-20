@@ -46,6 +46,12 @@ The radar shows numbered targets, zone names and a one-metre grid. Stripes mark 
 
 If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** or a higher detail level to report positions. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
 
+The shaded area follows the device’s range setting. The [Pro](https://docs.everythingsmart.io/docs/products/everything-presence-pro/using-everything-presence-pro/home-assistant-entities) uses **Tracking Detection Range**. The [Lite and One](https://docs.everythingsmart.io/docs/products/knowledge-base-articles/technical-entity-reference) use **Max Distance** and **mmWave Max Distance**, respectively. Changing the setting in Home Assistant rescales the map. Saved zones stay visible even when they extend beyond the new range.
+
+The card draws a fixed 120° field of view for tracking radars and a schematic 90° for other devices. The installation angle reported by the device rotates the sector.
+
+If the setting is unavailable, the card checks for a matching read-only range sensor. **≤** marks the entity’s upper limit when there’s no live value. **≈** marks a default of 6 m for tracking radars or 8 m otherwise.
+
 ### Edit a zone
 
 1. Tap a zone on the radar or choose one below the map. The dropdown also lists empty slots.

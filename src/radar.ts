@@ -8,34 +8,44 @@ import {
   radarArc,
   targetCoverage,
 } from "./geometry.ts";
-import { metres, reading } from "./home-assistant.ts";
-import type { Bounds, Point, Radar, States } from "./types.ts";
+import { metres, reading, unitScale } from "./home-assistant.ts";
+import type { Bounds, EntityState, Point, Radar, States } from "./types.ts";
 import type { ZoneView } from "./zones.ts";
 
 type Projection = ReturnType<typeof mapProjection>;
 export type MapMode = "view" | "edit" | "draw";
 
+function maximumMetres(state: EntityState | undefined) {
+  const scale = unitScale(state);
+  const max = state?.attributes.max;
+  if (scale && max !== undefined && Number.isFinite(max) && max > 0) return max * scale;
+  return undefined;
+}
+
 export function radarMap(
-  { targets, slots, angle, range }: Entities,
+  { tracking, angle, ranges }: Entities,
   states: States,
   zones: ZoneView[] = [],
 ) {
-  const tracking = slots.length > 0 || targets.some((target) => "x" in target);
   const installation = angle ? states[angle] : undefined;
   const degrees = ["°", "º", "deg", "degrees"].includes(
     installation?.attributes.unit_of_measurement ?? "",
   )
     ? reading(installation)
     : undefined;
-  const distance = range ? metres(states[range]) : undefined;
+  // A number's state is the configured range. Its maximum is only an upper bound.
+  const settings = ranges.map((id) => states[id]);
+  const distance = settings.map(metres).find((n) => n !== undefined && n >= 0);
+  const limit = settings.map(maximumMetres).find((n) => n !== undefined);
+  const fallback = limit ?? (tracking ? 6 : 8);
   const radar: Radar = {
     x: 0,
     y: 0,
     heading: degrees ?? 0,
     fov: tracking ? 120 : 90,
-    range: distance !== undefined && distance >= 0 ? distance : 8,
+    range: distance ?? fallback,
   };
-  const reach = Math.ceil(radar.range) || 8;
+  const reach = Math.ceil(radar.range || fallback);
   const heading = ((radar.heading % 360) + 360) % 360;
   const edge = Math.min(180, Math.min(heading, 360 - heading) + radar.fov / 2);
   const bounds: Bounds = {
@@ -53,12 +63,19 @@ export function radarMap(
       bounds.y_max = Math.max(bounds.y_max, Math.ceil(y));
     }
   }
+  const [prefix, source] =
+    distance !== undefined
+      ? ["", "Device range"]
+      : limit !== undefined
+        ? ["≤", "Range unavailable. Device limit"]
+        : ["≈", "Default range"];
+  const rangeLabel = `${Number(radar.range.toFixed(3))} m`;
   const description = [
     tracking ? "Nominal LD2450 horizontal field of view: 120°." : "Schematic 90° field of view.",
     degrees === undefined ? "" : `Installation angle: ${degrees}°.`,
-    distance === undefined || distance < 0 ? "Default range: 8 m." : `Device range: ${distance} m.`,
+    `${source}: ${rangeLabel}.`,
   ].join(" ");
-  return { radar, bounds, description };
+  return { radar, bounds, description, rangeLabel: prefix + rangeLabel };
 }
 
 function targetMarker(
@@ -196,7 +213,7 @@ function handles(points: Point[], { sx, sy }: Projection) {
 }
 
 export function radarPlot(
-  { radar, bounds, description }: ReturnType<typeof radarMap>,
+  { radar, bounds, description, rangeLabel }: ReturnType<typeof radarMap>,
   entities: Entities,
   zones: ZoneView[],
   selected: number,
@@ -230,7 +247,7 @@ export function radarPlot(
       </defs>
       <rect ${plot} fill="url(#grid)" stroke="currentColor" stroke-opacity=".12"/>
       ${axes(bounds, projection)}
-      <text class="spec" x="${MAP_WIDTH - MAP_PADDING}" y="16"><tspan>${Number(radar.range.toFixed(3))} m</tspan> · ${radar.fov}°</text>
+      <text class="spec" x="${MAP_WIDTH - MAP_PADDING}" y="16"><tspan>${rangeLabel}</tspan> · ${radar.fov}°</text>
       <g clip-path="url(#map-clip)">${cone(radar, description, projection)}</g>
       ${shapes.join("")}
       <g data-radar transform="translate(${cx} ${cy}) rotate(${radar.heading})">

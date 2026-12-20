@@ -6,7 +6,7 @@ The Lite and One fixtures contain snapshots or updates for `hass.states`, keyed 
 
 [`pro.json`](pro.json) is a redacted subset of an ESPHome diagnostic export for Everything Presence Pro firmware 1.3.4. It preserves the entity definitions under `data.storage_data`. Device identifiers, network settings and unrelated diagnostics are omitted.
 
-[`proStates`](../pro.ts) maps these definitions to Home Assistant state attributes. The [browser tests](../card.spec.ts) supply simulated readings because the export contains no live values.
+[`proStates`](../pro.ts) maps these definitions to Home Assistant state attributes. The [browser tests](../card.spec.ts) supply simulated readings because the export contains no live values. For example, the tracking range has a 600 cm upper limit. The tests change the setting to 425 cm while keeping the static presence range at 20 m.
 
 All three target slots follow the [Pro firmware’s reporting modes](https://github.com/EverythingSmartHome/everything-presence-pro/blob/v1.3.4/common/ld2450-base.yaml). The tests also replay the same position in millimetres and inches to cover [Home Assistant’s unit conversion](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/util/unit_system.py).
 

@@ -254,7 +254,7 @@ export class EverythingPresenceCard extends HTMLElement {
       !entities.signals.length &&
       !entities.targets.length &&
       !entities.slots.length &&
-      !entities.range &&
+      !entities.ranges.length &&
       !entities.angle
     )
       setup = "No matching sensor found. Check the device and its enabled entities.";

@@ -29,6 +29,7 @@ test("a Lite target appears, moves and clears as device readings arrive", async 
   const target = radar.locator("[data-xy-target]");
   const signals = page.getByRole("complementary", { name: "Presence detection signals" });
   const signal = signals.getByRole("button", { name: "Target 1" });
+  await expect(radar.getByText("≈6 m · 120°")).toBeVisible();
   await expect(signal).toBeVisible();
   await expect(signal).toContainText("Clear");
   await expect(target).toHaveCount(0);
@@ -563,6 +564,64 @@ test("a focused zone picker keeps receiving Pro target updates", async ({ page }
   await ha.report(proStates({ target_1_active: "off" }));
   await expect(page.locator("[data-xy-target]")).toHaveCount(0);
   await expect(picker).toBeFocused();
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("the Pro rescales the radar from the configured tracking range", async ({ page }) => {
+  const ha = await openPro(page, {
+    tracking_detection_range: "600",
+    tracking_sensor_angle: "0",
+    static_presence_max_range: "20",
+    static_presence_trigger_range: "18",
+    occupancy: "on",
+    target_1_active: "on",
+    target_1_x: "0",
+    target_1_y: "2000",
+    target_1_distance: "2000",
+    polygon_zone_1: "unknown",
+  });
+  const radar = page.getByRole("img");
+  const coverage = radar.locator("[data-coverage]");
+  const target = radar.locator("[data-xy-target]");
+  await expect(radar.getByText("6 m · 120°")).toBeVisible();
+  const height = await coverage.evaluate((el) => el.getBoundingClientRect().height);
+  const top = await target.evaluate((el) => el.getBoundingClientRect().top);
+
+  await ha.report(proStates({ tracking_detection_range: "425" }));
+  await expect(radar.getByText("4.25 m · 120°")).toBeVisible();
+  await expect(radar).toHaveAccessibleDescription("Target 1: X 0, Y 2 m");
+  expect(await coverage.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(height);
+  expect(await target.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(top);
+
+  await ha.report(proStates({ target_1_distance: "3000", target_1_y: "3000" }));
+  await expect(radar).toHaveAccessibleDescription("Target 1: X 0, Y 3 m");
+  await expect(radar.getByText("4.25 m · 120°")).toBeVisible();
+  await ha.report(proStates({ tracking_detection_range: "unavailable" }));
+  await expect(radar.getByText("≤6 m · 120°")).toBeVisible();
+  await ha.report(proStates({ tracking_detection_range: "0" }));
+  await expect(radar.getByText("0 m · 120°")).toBeVisible();
+  await expect(coverage).toHaveCount(0);
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a read-only max distance supplies the range until the setting is available", async ({
+  page,
+}) => {
+  const setting = "number.everything_presence_lite_max_distance";
+  const sensor = "sensor.everything_presence_lite_max_distance";
+  const attributes = { max: 600, unit_of_measurement: "cm" };
+  const ha = await openDashboard(page, {
+    config: liteConfig,
+    states: {
+      ...lite.clear,
+      [setting]: { state: "unknown", attributes },
+      [sensor]: { state: "3500", attributes: { unit_of_measurement: "mm" } },
+    },
+  });
+  const radar = page.getByRole("img");
+  await expect(radar.getByText("3.5 m · 120°")).toBeVisible();
+  await ha.report({ [setting]: { state: "450", attributes } });
+  await expect(radar.getByText("4.5 m · 120°")).toBeVisible();
   expect(await ha.calls()).toEqual([]);
 });
 

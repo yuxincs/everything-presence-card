@@ -228,6 +228,7 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
   const device = editor.getByLabel("Device");
   const title = editor.getByLabel("Title");
   const setup = page.getByText("Edit this card to choose a device.");
+  const icon = page.locator("everything-presence-card header svg");
   await expect(editor.locator("input, select, textarea")).toHaveCount(2);
   await expect(editor.getByLabel("Entity prefix")).toHaveCount(0);
   await expect(device.locator("option")).toHaveText([
@@ -237,7 +238,9 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
     "Study",
   ]);
   await expect(setup).toBeVisible();
+  await expect(icon).toBeVisible();
   await device.selectOption({ label: "Kitchen" });
+  await expect(icon).toBeHidden();
   await expect(page.getByRole("heading")).toHaveText("Kitchen");
   await page.getByRole("button", { name: "Occupancy details" }).click();
   await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
@@ -256,6 +259,7 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
   expect(await ha.config()).toEqual({ title: "Office", device_id: "lite" });
   await device.selectOption("");
   await expect(setup).toBeVisible();
+  await expect(icon).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
   expect(await ha.calls()).toEqual([]);
 });

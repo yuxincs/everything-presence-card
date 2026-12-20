@@ -1,4 +1,4 @@
-# Everything Presence Card
+# <img src="src/icon.svg" width="36" height="36" alt="" align="absmiddle" /> Everything Presence Card
 
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 

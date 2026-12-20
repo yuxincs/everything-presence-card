@@ -12,7 +12,7 @@ export const styles = /* css */ `
     justify-content: space-between;
     gap: var(--ha-space-2);
   }
-  h2 { margin: 0; font: inherit; overflow-wrap: anywhere; }
+  h2 { flex: 1; margin: 0; font: inherit; overflow-wrap: anywhere; }
   .card-actions:empty, #signals:empty, small:empty { display: none; }
   .setup, .summary, .state, small { color: var(--secondary-text-color); }
   .setup { margin: 0; }

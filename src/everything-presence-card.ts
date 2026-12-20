@@ -4,6 +4,7 @@ import { action, coordinateValue, errorMessage, esc, eventValue, iconButton } fr
 import { EverythingPresenceCardEditor } from "./editor.ts";
 import { MAP_PADDING, mapProjection, NATIVE_LIMIT } from "./geometry.ts";
 import { available, settingService } from "./home-assistant.ts";
+import icon from "./icon.svg" with { type: "text" };
 import { radarMap, radarPlot, vertices, type MapMode } from "./radar.ts";
 import { styles } from "./styles.ts";
 import type { CardConfig, HomeAssistant, Point, ServiceCall, Zone } from "./types.ts";
@@ -263,8 +264,9 @@ export class EverythingPresenceCard extends HTMLElement {
       this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
       !!controls?.shapeError,
     );
+    const needsDevice = !config.device_id && !config.entity_prefix;
     let setup = "";
-    if (!config.device_id && !config.entity_prefix) setup = "Edit this card to choose a device.";
+    if (needsDevice) setup = "Edit this card to choose a device.";
     else if (
       !entities.signals.length &&
       !entities.targets.length &&
@@ -276,7 +278,7 @@ export class EverythingPresenceCard extends HTMLElement {
     const readings = entities.signals.flatMap((s) => (s.sources ? [s, ...s.sources] : s));
     this.update(
       "header",
-      `<h2>${esc(entities.title)}</h2>${this.signalSummary(readings, radar.count)}`,
+      `${needsDevice ? icon : ""}<h2>${esc(entities.title)}</h2>${this.signalSummary(readings, radar.count)}`,
     );
     this.update("plot", setup ? `<p class="setup">${esc(setup)}</p>` : radar.svg);
     this.updateSignals(readings, radar.targets);

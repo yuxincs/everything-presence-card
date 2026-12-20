@@ -1,10 +1,12 @@
 # Everything Presence Card
 
+<p align="center">
+  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two numbered targets, detection and exclusion zones, and live signals on the right" />
+</p>
+
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 
-A Home Assistant dashboard card for Everything Presence sensors. See live presence signals, plot up to three automatically discovered Lite or Pro targets, and draw detection and exclusion zones. An Everything Presence One (EP1) distance reading appears as an arc because it has no bearing.
-
-<img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two numbered targets, detection and exclusion zones, and live signals on the right" />
+This Home Assistant dashboard card shows what your Everything Presence sensor detects in real time. See whether a room is occupied, follow movement on the radar, and draw separate zones for areas like your desk and sofa.
 
 ## Install
 
@@ -42,7 +44,9 @@ The card discovers presence signals, targets, radar range, installation angle an
 
 Existing cards using `entity_prefix` keep working. When registry data is unavailable, the dropdown can still group recognizable entity IDs by prefix. Editing the card does not write to the sensor.
 
-The radar shows numbered targets, zone names and a one-metre grid. Stripes mark exclusion zones. All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
+The Lite and Pro show up to three numbered targets on the radar. The One reports distance without direction, so the radar shows an arc.
+
+The radar labels zones on a one-metre grid. Stripes mark exclusion zones. All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
 
 If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** or a higher detail level to report positions. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
 

@@ -216,39 +216,30 @@ export function radarPlot(
   const cx = sx(radar.x);
   const cy = sy(radar.y);
   const markers = targets.filter((t) => t.marker);
-  const svg = `<div class="radar-plot">
-    <svg data-map class="${mode === "draw" ? "drawing" : ""}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
+  const svg = `<svg data-map class="${mode === "draw" ? "drawing" : ""}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
       role="img" aria-label="Radar coverage, targets and polygon map">
       <desc id="target-diagnostics">${esc(labels)}</desc>
       <defs>
         <pattern id="grid" width="${scale}" height="${scale}" ${origin} patternUnits="userSpaceOnUse">
-          <path d="M ${scale} 0 L 0 0 0 ${scale}" fill="none" stroke="#a6cadf" stroke-opacity=".15" stroke-width="1"/>
-          <circle r=".95" fill="#8ca9bc" opacity=".35"/>
+          <path d="M ${scale} 0 L 0 0 0 ${scale}" fill="none" stroke="currentColor" stroke-opacity=".22"/>
         </pattern>
         <pattern id="exclude" width="6" height="6" patternUnits="userSpaceOnUse">
-          <rect width="6" height="6" fill="#fa8d7e" fill-opacity=".08"/>
-          <path d="M0 6 L6 0 M-1 1 L1 -1 M5 7 L7 5" stroke="#fa8d7e" stroke-opacity=".3" stroke-width=".9"/>
+          <path d="M0 6 L6 0 M-1 1 L1 -1 M5 7 L7 5" stroke="var(--error-color)" stroke-opacity=".45"/>
         </pattern>
-        <radialGradient id="beam" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${Math.max(radar.range * scale, 1)}">
-          <stop stop-color="#47ddcb" stop-opacity=".17"/>
-          <stop offset="1" stop-color="#47ddcb" stop-opacity=".035"/>
-        </radialGradient>
         <clipPath id="map-clip"><rect ${plot}/></clipPath>
       </defs>
-      <rect ${plot} fill="url(#grid)" stroke="#799ab7" stroke-opacity=".18" stroke-width=".6"/>
+      <rect ${plot} fill="url(#grid)" stroke="currentColor" stroke-opacity=".12"/>
       ${axes(bounds, projection)}
       <text class="spec" x="${MAP_WIDTH - MAP_PADDING}" y="16"><tspan>${Number(radar.range.toFixed(3))} m</tspan> · ${radar.fov}°</text>
       <g clip-path="url(#map-clip)">${cone(radar, description, projection)}</g>
       ${shapes.join("")}
       <g data-radar transform="translate(${cx} ${cy}) rotate(${radar.heading})">
         <title>Sensor position</title>
-        <circle r="6" fill="#123d42" stroke="#6de9cf" stroke-width="1"/>
-        <circle r="2.7" fill="#a3fcea"/>
-        <path d="M-6.3 -6.3 A9 9 0 0 1 6.3 -6.3 M-9 -9 A12.7 12.7 0 0 1 9 -9" fill="none" stroke="#78edd6" stroke-width="1.3" stroke-linecap="round"/>
+        <circle r="5" fill="currentColor"/>
+        <path d="M-6.3 -6.3 A9 9 0 0 1 6.3 -6.3 M-9 -9 A12.7 12.7 0 0 1 9 -9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </g>
       ${markers.map((t) => t.marker).join("")}
       ${mode === "view" ? "" : handles(positions, projection)}
-    </svg>
-  </div>`;
-  return { svg, markers };
+    </svg>`;
+  return { svg, targets, count: markers.length };
 }

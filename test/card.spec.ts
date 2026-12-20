@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import lite from "./testdata/lite.json" with { type: "json" };
 import one from "./testdata/one.json" with { type: "json" };
-import { openDashboard } from "./home-assistant.ts";
+import { installDashboardPickers, openDashboard } from "./home-assistant.ts";
+import { proName, proStates } from "./pro.ts";
 
 const liteConfig = { entity_prefix: "everything_presence_lite" };
 const oneConfig = { entity_prefix: "everything_presence_one" };
@@ -27,13 +28,13 @@ test("a Lite target appears, moves and clears as device readings arrive", async 
   const radar = page.getByRole("img", { name: /Radar coverage/ });
   const target = radar.locator("[data-xy-target]");
   const signals = page.getByRole("complementary", { name: "Presence detection signals" });
-  await expect(signals).toBeHidden();
-  await page.getByRole("button", { name: "Presence signals" }).click();
-  await expect(signals.getByText("Clear")).toBeVisible();
+  const signal = signals.getByRole("button", { name: "Target 1" });
+  await expect(signal).toBeVisible();
+  await expect(signal).toContainText("Clear");
   await expect(target).toHaveCount(0);
 
   await ha.report(lite.detected);
-  await expect(signals.getByText("Detected")).toBeVisible();
+  await expect(signal).toContainText("Detected");
   await expect(radar).toHaveAccessibleDescription("Target 1: X -3.429, Y 4.264 m");
   await expect(target).toBeVisible();
   const before = await target.boundingBox();
@@ -46,10 +47,10 @@ test("a Lite target appears, moves and clears as device readings arrive", async 
   expect(after.x).toBeGreaterThan(before.x);
   expect(after.y).toBeLessThan(before.y);
 
-  await signals.getByRole("button", { name: "Target 1" }).click();
+  await signal.click();
   expect(await ha.moreInfo()).toBe(liteEntity);
   await ha.report(lite.clear);
-  await expect(signals.getByText("Clear")).toBeVisible();
+  await expect(signal).toContainText("Clear");
   await expect(target).toHaveCount(0);
   expect(await ha.calls()).toEqual([]);
 });
@@ -61,16 +62,14 @@ test("the One shows separate occupancy, mmWave and PIR readings and the configur
   const radar = page.getByRole("img");
   await expect(radar.getByText("12 m", { exact: true })).toBeVisible();
   await expect(radar.locator("[data-range-target], [data-xy-target]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Presence signals" }).click();
   for (const [name, status] of [
     ["Overall occupancy", "Clear"],
     ["mmWave presence", "Detected"],
     ["PIR motion", "Clear"],
   ] as const) {
-    const signal = page
-      .locator("[data-presence]")
-      .filter({ has: page.getByRole("button", { name }) });
-    await expect(signal.getByText(status)).toBeVisible();
+    const signal = page.getByRole("button", { name });
+    await expect(signal).toBeVisible();
+    await expect(signal).toContainText(status);
   }
   await page.getByRole("button", { name: "Overall occupancy" }).click();
   expect(await ha.moreInfo()).toBe(oneEntity);
@@ -93,6 +92,47 @@ const entityState = (state: string) => ({ state, attributes: {} });
 function ownedBy(device_id: string, states: Record<string, unknown>) {
   return Object.fromEntries(Object.keys(states).map((id) => [id, { device_id }]));
 }
+
+function openPro(page: Page, readings: Record<string, string>) {
+  const states = proStates(readings);
+  return openDashboard(page, {
+    config: { device_id: "pro" },
+    devices: { pro: { name: proName } },
+    entities: ownedBy("pro", states),
+    states,
+  });
+}
+
+test("Home Assistant pickers target the chosen sensor and zone", async ({ page }) => {
+  await installDashboardPickers(page);
+  const polygon = entityState("0:1000;1000:1000;0:3000");
+  const ha = await openDashboard(page, {
+    edit: true,
+    states: { ...lite.clear, ...one.signals, [firstSlot]: polygon, [slot]: polygon },
+    devices: {
+      lite: { model: "Everything Presence Lite" },
+      one: { model: "Everything Presence One" },
+    },
+    entities: {
+      ...ownedBy("one", one.signals),
+      ...ownedBy("lite", { ...lite.clear, [firstSlot]: polygon, [slot]: polygon }),
+    },
+  });
+  await page
+    .getByRole("combobox", { name: "Device" })
+    .selectOption({ label: "Everything Presence Lite" });
+  expect(await ha.config()).toEqual({ device_id: "lite" });
+  await ha.setEditing(false);
+  await expect(page.getByRole("heading")).toHaveText("Everything Presence Lite");
+  await page.getByRole("combobox", { name: "Zone" }).selectOption({ label: "Zone 2" });
+  await editCoordinates(page);
+  await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
+  expect(await ha.calls()).toEqual([]);
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: slot, value: "0:1000;2000:1000;0:3000" }],
+  ]);
+});
 
 test("only the dashboard edit dialog shows card settings", async ({ page }) => {
   const ha = await openDashboard(page, {
@@ -156,7 +196,6 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
   await expect(setup).toBeVisible();
   await device.selectOption({ label: "Kitchen" });
   await expect(page.getByRole("heading")).toHaveText("Kitchen");
-  await page.getByRole("button", { name: "Presence signals" }).click();
   await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
 
   await device.selectOption({ label: "Study" });
@@ -246,7 +285,6 @@ test("a renamed reading still belongs to its device and a reassigned zone cannot
     },
   });
   await expect(page.getByRole("img")).toHaveAccessibleDescription("Target 1: X 1, Y 2.5 m");
-  await page.getByRole("button", { name: "Presence signals" }).click();
   await expect(page.getByRole("button", { name: "Overall occupancy" })).toHaveCount(0);
   await editCoordinates(page);
   await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
@@ -357,6 +395,72 @@ test("only the chosen sensor's zones can be edited when two names share a prefix
   await expect(page.getByText("Applying…")).toBeVisible();
   await ha.report({ [officeZone]: entityState("0:1000;2000:1000;0:3000") });
   await expect(page.getByRole("status")).toHaveText("Applied");
+});
+
+test("all Pro signals stay beside the radar and open their entities", async ({ page }) => {
+  const ha = await openPro(page, {
+    occupancy: "on",
+    mmwave_presence: "on",
+    static_presence: "off",
+    tracking_presence: "on",
+    motion: "off",
+    target_1_active: "on",
+    target_1_x: "-1234",
+    target_1_y: "2405",
+    target_2_active: "off",
+    target_3_active: "unavailable",
+  });
+  const signals = page.getByRole("complementary", { name: "Presence detection signals" });
+  for (const name of [
+    "Overall occupancy",
+    "mmWave presence",
+    "Static presence",
+    "Tracking presence",
+    "PIR motion",
+    "Target 1",
+    "Target 2",
+    "Target 3",
+  ]) {
+    await expect(signals.getByRole("button", { name, exact: true })).toBeInViewport();
+  }
+  const radar = await page.getByRole("img").boundingBox();
+  const panel = await signals.boundingBox();
+  if (!radar || !panel) throw new Error("Expected the radar and signals together");
+  expect(panel.x).toBeGreaterThanOrEqual(radar.x + radar.width);
+  expect(panel.y).toBeLessThan(radar.y + radar.height);
+  expect(panel.y + panel.height).toBeGreaterThan(radar.y);
+  expect(await signals.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+  const target = signals.getByRole("button", { name: "Target 1" });
+  await target.focus();
+  await ha.report(proStates({ target_1_x: "-1300", target_1_y: "2600" }));
+  await expect(target).toBeFocused();
+  await expect(target).toHaveAccessibleDescription("Detected · X -1.3, Y 2.6 m");
+  await ha.report(proStates({ target_1_active: "off" }));
+  await expect(target).toHaveAccessibleDescription("Clear");
+  expect(await page.getByRole("img").boundingBox()).toEqual(radar);
+  await signals.getByRole("button", { name: "Static presence" }).click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_pro_static_presence");
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a focused zone picker keeps receiving Pro target updates", async ({ page }) => {
+  await installDashboardPickers(page);
+  const ha = await openPro(page, {
+    target_1_active: "off",
+    target_1_x: "0",
+    target_1_y: "0",
+    polygon_zone_1: "unknown",
+  });
+  const picker = page.getByRole("combobox", { name: "Zone" });
+  await picker.focus();
+  await ha.report(proStates({ target_1_active: "on", target_1_y: "2500" }));
+  await expect(page.locator("[data-xy-target] text")).toHaveText("1");
+  await expect(picker).toBeFocused();
+  await ha.report(proStates({ target_1_active: "off" }));
+  await expect(page.locator("[data-xy-target]")).toHaveCount(0);
+  await expect(picker).toBeFocused();
+  expect(await ha.calls()).toEqual([]);
 });
 
 test("a shorter device range keeps saved zones visible and editable", async ({ page }) => {
@@ -495,6 +599,10 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
     config: liteConfig,
     states: {
       ...lite.clear,
+      "number.everything_presence_lite_max_distance": {
+        state: "600",
+        attributes: { unit_of_measurement: "cm" },
+      },
       [mode]: entityState("off"),
       [firstSlot]: entityState("unavailable"),
       [slot]: entityState("unknown"),
@@ -510,9 +618,9 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
   const box = await radar.boundingBox();
   if (!box) throw new Error("Expected a drawable radar map");
   for (const [x, y] of [
-    [0.28, 0.7],
-    [0.72, 0.7],
-    [0.5, 0.3],
+    [0.21, 0.63],
+    [0.79, 0.63],
+    [0.5, 0.12],
   ] as const) {
     const position = { x: box.width * x, y: box.height * y };
     if (hasTouch) await radar.tap({ position });

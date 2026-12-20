@@ -7,6 +7,7 @@ export type Entities = ReturnType<typeof discover>;
 
 interface Signal {
   name: string;
+  shortName?: string;
   entity: string;
   state: string;
 }
@@ -61,12 +62,12 @@ function targetsFor(find: Find, states: States): Target[] {
   ];
 }
 
-const signalGroups: [string, string[]][] = [
-  ["Overall occupancy", ["occupancy"]],
-  ["mmWave presence", ["mmwave_presence", "mmwave"]],
-  ["Static presence", ["static_presence"]],
-  ["Tracking presence", ["tracking_presence", "target_presence"]],
-  ["PIR motion", ["motion", "pir"]],
+const signalGroups: [string, string, string[]][] = [
+  ["Overall occupancy", "Occupancy", ["occupancy"]],
+  ["mmWave presence", "mmWave", ["mmwave_presence", "mmwave"]],
+  ["Static presence", "Static", ["static_presence"]],
+  ["Tracking presence", "Tracking", ["tracking_presence", "target_presence"]],
+  ["PIR motion", "PIR", ["motion", "pir"]],
 ];
 
 export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: string[]) {
@@ -142,9 +143,10 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
 
   const targets = targetsFor(find, states);
   const signals: Signal[] = [];
-  for (const [name, suffixes] of signalGroups) {
+  for (const [name, shortName, suffixes] of signalGroups) {
     const entity = find("binary_sensor", suffixes);
-    if (entity) signals.push({ name, entity, state: states[entity]?.state ?? "unavailable" });
+    if (entity)
+      signals.push({ name, shortName, entity, state: states[entity]?.state ?? "unavailable" });
   }
   for (const target of targets) {
     if (!signals.some((s) => s.entity === target.entity)) signals.push(target);

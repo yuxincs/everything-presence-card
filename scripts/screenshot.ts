@@ -7,9 +7,10 @@ try {
   const page = await browser.newPage({
     viewport: { width: 780, height: 1200 },
     deviceScaleFactor: 2,
+    colorScheme: "dark",
   });
   await openDashboard(page, livingRoom);
-  await page.addStyleTag({ content: "body { margin: 0; color-scheme: dark; }" });
+  await page.addStyleTag({ content: "body { margin: 0; }" });
 
   const card = page.locator("everything-presence-card");
   await card.getByRole("img", { name: /Radar coverage/ }).waitFor();

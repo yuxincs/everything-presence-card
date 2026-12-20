@@ -4,7 +4,7 @@
 
 A Home Assistant dashboard card for Everything Presence sensors. See live presence signals, plot up to three automatically discovered Lite or Pro targets, and draw detection and exclusion zones. An Everything Presence One (EP1) distance reading appears as an arc because it has no bearing.
 
-<img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="480" alt="Living room radar with two numbered targets, Sofa and Desk detection zones and a striped Fan exclusion zone" />
+<img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two numbered targets, detection and exclusion zones, and live signals on the right" />
 
 ## Install
 
@@ -42,7 +42,7 @@ The card discovers presence signals, targets, radar range, installation angle an
 
 Existing cards using `entity_prefix` keep working. When registry data is unavailable, the dropdown can still group recognizable entity IDs by prefix. Editing the card does not write to the sensor.
 
-The radar shows numbered targets, zone names and a one-metre grid. Stripes mark exclusion zones. Tap the status at the top right for individual presence signals and exact target readings.
+The radar shows numbered targets, zone names and a one-metre grid. Stripes mark exclusion zones. All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
 
 ### Edit a zone
 
@@ -77,7 +77,7 @@ Edit [the card source](src/everything-presence-card.ts) and the modules in `src/
 
 `npm test` builds the HACS module and runs [Playwright tests](test/card.spec.ts) in Chromium at desktop and mobile sizes. Run `npm test -- --project=mobile` to focus on the touch layout. On Linux, use `npx playwright install --with-deps chromium --only-shell` to install the browser and system libraries.
 
-Only [Home Assistant](test/home-assistant.ts) is mocked. It serves the built module, replays [recorded readings](test/testdata/README.md) and receives the card’s events and service calls. The browser runs the real card and editor, including SVG drawing, dragging, validation and saving. No Home Assistant credentials or hardware are needed.
+Only [Home Assistant](test/home-assistant.ts) is mocked. It serves the built module, replays [device readings and simulated updates](test/testdata/README.md) and receives the card’s events and service calls. The browser runs the real card and editor, including SVG drawing, dragging, validation and saving. No Home Assistant credentials or hardware are needed.
 
 CI runs the same tests before publishing. On failure, inspect the screenshot and trace under `test-results/` locally or download the `playwright-failures` artifact from the workflow run. Open a trace with `npx playwright show-trace path/to/trace.zip`.
 

@@ -1,6 +1,12 @@
 # Device readings
 
-Each JSON object is a snapshot or update for `hass.states`, keyed by anonymized entity ID. States are strings. The mock merges updates while preserving entities that did not change.
+The Lite and One fixtures contain snapshots or updates for `hass.states`, keyed by anonymized entity ID. The Pro fixture contains ESPHome entity definitions. The mock merges updates while preserving entities that did not change.
+
+## Everything Presence Pro
+
+[`pro.json`](pro.json) is a redacted subset of an ESPHome diagnostic export for Everything Presence Pro firmware 1.3.4. It preserves the entity definitions under `data.storage_data`. Device identifiers, network settings and unrelated diagnostics are omitted.
+
+[`proStates`](../pro.ts) maps these definitions to Home Assistant state attributes. The [browser tests](../card.spec.ts) supply simulated readings because the export contains no live values.
 
 ## Everything Presence Lite
 

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { installPreviewTheme } from "../demo/theme.ts";
 import type { EverythingPresenceCard } from "../src/everything-presence-card.ts";
 import type { CardConfig, HomeAssistant, ServiceCall } from "../src/types.ts";
 
@@ -24,6 +25,58 @@ interface Dashboard extends Registries {
   edit?: boolean;
 }
 
+// Simulate the two HA pickers using real form controls. Like HA's fireEvent,
+// these dispatch a plain Event with a detail property.
+export async function installDashboardPickers(page: Page) {
+  await page.addInitScript(() => {
+    function notify(host: HTMLElement, type: string, value: unknown) {
+      const event = new Event(type, { bubbles: true, composed: true });
+      host.dispatchEvent(Object.assign(event, { detail: { value } }));
+    }
+
+    customElements.define(
+      "ha-form",
+      class extends HTMLElement {
+        private readonly device = document.createElement("select");
+        set data(config: CardConfig) {
+          this.device.value = config.device_id ?? "";
+        }
+        set schema(
+          fields: {
+            name: string;
+            selector: { select?: { options: { label: string; value: string }[] } };
+          }[],
+        ) {
+          const device = this.device;
+          device.ariaLabel = "Device";
+          device.replaceChildren(new Option());
+          const select = fields.find((field) => field.name === "device_id")?.selector.select;
+          for (const { label, value } of select?.options ?? [])
+            device.add(new Option(label, value));
+          device.onchange = () => notify(this, "value-changed", { device_id: device.value });
+          this.replaceChildren(device);
+        }
+      },
+    );
+
+    customElements.define(
+      "ha-select",
+      class extends HTMLElement {
+        private readonly root = this.attachShadow({ mode: "open" });
+        value = "";
+        set options(options: { label: string; value: string }[]) {
+          const zone = document.createElement("select");
+          zone.ariaLabel = this.ariaLabel;
+          for (const { label, value } of options) zone.add(new Option(label, value));
+          zone.value = this.value;
+          zone.onchange = () => notify(this, "selected", zone.value);
+          this.root.replaceChildren(zone);
+        }
+      },
+    );
+  });
+}
+
 export async function openDashboard(page: Page, dashboard: Dashboard) {
   // Serve only the dashboard shell and the same ES module that HACS installs.
   const origin = "http://homeassistant.test";
@@ -47,6 +100,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
     }
   });
   await page.goto(origin);
+  await page.evaluate(installPreviewTheme);
 
   await page.evaluate(({ states, config, edit, ...registries }: Dashboard) => {
     const type = "everything-presence-card";

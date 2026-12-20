@@ -1,7 +1,9 @@
 import { EverythingPresenceCard } from "../src/everything-presence-card.ts";
 import type { HomeAssistant } from "../src/types.ts";
 import { livingRoom } from "./living-room.ts";
+import { installPreviewTheme } from "./theme.ts";
 
+installPreviewTheme();
 const card = document.querySelector("everything-presence-card");
 const dialog = document.querySelector("dialog");
 const form = document.querySelector("form");

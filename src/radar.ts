@@ -9,6 +9,7 @@ import {
   mapProjection,
   midpoint,
   radarArc,
+  radarPoint,
   targetCoverage,
 } from "./geometry.ts";
 import { metres, reading, unitScale } from "./home-assistant.ts";
@@ -176,18 +177,28 @@ function zoneShape(
   </g>`;
 }
 
-function cone(radar: Radar, description: string, projection: Projection) {
+function cone(radar: Radar, description: string, projection: Projection, detailed: boolean) {
   if (radar.range <= 0) return "";
   const edge = radarArc(radar, radar.range, projection);
-  const rings = [0.25, 0.5, 0.75]
-    .map(
-      (fraction) =>
-        `<path class="ring" d="${radarArc(radar, radar.range * fraction, projection)}"/>`,
-    )
+  const center = radarPoint(radar, radar.range, radar.heading, projection);
+  const cx = projection.sx(radar.x);
+  const cy = projection.sy(radar.y);
+  const rings = (detailed ? [0.25, 0.5, 0.75] : [1 / 3, 2 / 3])
+    .map((fraction) => {
+      const distance = radar.range * fraction;
+      const arc = `<path class="ring" d="${radarArc(radar, distance, projection)}"/>`;
+      if (detailed || distance * projection.scale < 16) return arc;
+      const [x, y] = radarPoint(radar, distance, radar.heading - radar.fov / 2, projection);
+      return `${arc}<text class="axis" x="${x - 6}" y="${y + 12}">${Number(distance.toFixed(2))} m</text>`;
+    })
     .join("");
-  return `<path data-coverage d="${edge} L ${projection.sx(radar.x)} ${projection.sy(radar.y)} Z">
+  return `<radialGradient id="shade" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${radar.range * projection.scale}">
+      <stop stop-color="var(--primary-color)" stop-opacity=".16"/>
+      <stop offset="1" stop-color="var(--primary-color)" stop-opacity=".05"/>
+    </radialGradient>
+    <path data-coverage d="${edge} L ${cx} ${cy} Z">
     <title>${esc(description)}</title>
-  </path>${rings}`;
+  </path><path class="ring" stroke-dasharray="2 3" d="M${cx} ${cy} L${center.join(" ")}"/>${rings}`;
 }
 
 // Keep the units readable on small cards and avoid drawing thousands of grid lines.
@@ -239,11 +250,20 @@ export function radarPlot(
   { radar, bounds, description, rangeLabel }: ReturnType<typeof radarMap>,
   entities: Entities,
   zones: ZoneView[],
-  selected: number,
-  mode: MapMode,
-  invalid: boolean,
   trails: TargetTrails,
-  snap: boolean,
+  {
+    mode,
+    selected,
+    detailed,
+    invalid,
+    snap,
+  }: {
+    mode: MapMode;
+    selected: number;
+    detailed: boolean;
+    invalid: boolean;
+    snap: boolean;
+  },
 ) {
   const projection = mapProjection(bounds);
   const { sx, sy, height, viewHeight, scale } = projection;
@@ -254,6 +274,9 @@ export function radarPlot(
   );
   const labels = targets.map((t) => t.label);
   const shapes = zones.map((view, i) => {
+    if (!detailed && view.zone.type === "exclusion") return "";
+    // Unsaved edits belong to the editor, even if the user switches slots.
+    if (selected === -1 && view.draft) view = { ...view, points: view.reported, draft: undefined };
     const occupied = entities.occupiedZones.has(view.zone.entity);
     if (occupied && view.points.length) labels.push(`${view.zone.name} occupied`);
     return zoneShape(view, i, projection, i === selected, invalid, occupied);
@@ -265,7 +288,10 @@ export function radarPlot(
   const cx = sx(radar.x);
   const cy = sy(radar.y);
   const markers = targets.filter((t) => t.marker);
-  const svg = `<svg data-map class="${drawing ? "drawing" : mode}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
+  const viewBox = detailed
+    ? `0 0 ${MAP_WIDTH} ${viewHeight}`
+    : `12 8 ${MAP_WIDTH - 24} ${viewHeight - 16}`;
+  const svg = `<svg data-map class="${drawing ? "drawing" : mode} ${detailed ? "detailed" : "overview"}" aria-describedby="target-diagnostics" viewBox="${viewBox}"
       role="img" aria-label="Radar coverage, targets and polygon map">
       <desc id="target-diagnostics">${esc(labels.join("; "))}</desc>
       <defs>
@@ -277,10 +303,9 @@ export function radarPlot(
         </pattern>
         <clipPath id="map-clip"><rect ${plot}/></clipPath>
       </defs>
-      <rect ${plot} fill="url(#grid)" stroke="currentColor" stroke-opacity=".12"/>
-      ${axes(bounds, projection)}
-      <text class="spec" x="${MAP_WIDTH - MAP_PADDING}" y="16"><tspan>${rangeLabel}</tspan> · ${radar.fov}°</text>
-      <g clip-path="url(#map-clip)">${cone(radar, description, projection)}</g>
+      ${detailed ? `<rect ${plot} fill="url(#grid)" stroke="currentColor" stroke-opacity=".12"/>${axes(bounds, projection)}` : ""}
+      <text class="spec" x="${MAP_WIDTH - MAP_PADDING}" y="${detailed ? 16 : 23}"><tspan>${rangeLabel}</tspan> · ${radar.fov}°</text>
+      ${cone(radar, description, projection, detailed)}
       ${shapes.join("")}
       <g data-radar transform="translate(${cx} ${cy}) rotate(${radar.heading})">
         <title>Sensor position</title>

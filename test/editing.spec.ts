@@ -15,7 +15,10 @@ async function editor(page: Page, polygon = saved) {
       occupancy: "off",
     }),
   });
-  await page.getByRole("button", { name: polygon ? "Edit zone" : "Draw zone" }).click();
+  await page.getByRole("button", { name: "Edit zones", exact: true }).click();
+  await page
+    .getByRole("button", { name: polygon ? "Edit zone" : "Draw zone", exact: true })
+    .click();
   await page.getByRole("button", { name: "Snap ¼ m" }).click();
   return ha;
 }
@@ -30,6 +33,12 @@ async function grid(page: Page) {
     box.x + ((x + 6) / 12) * box.width,
     box.y + ((6 - y) / 6) * box.height,
   ];
+}
+
+async function tapMap(page: Page, hasTouch: boolean, x: number, y: number) {
+  const position = (await grid(page))(x, y);
+  if (hasTouch) await page.touchscreen.tap(...position);
+  else await page.mouse.click(...position);
 }
 
 test("a rectangle resumes after switching zones and saves only after Apply", async ({
@@ -53,15 +62,15 @@ test("a rectangle resumes after switching zones and saves only after Apply", asy
   await picker.selectOption({ label: "Entry 1" });
   await picker.selectOption({ label: "Zone 1 •" });
   await expect(page.getByRole("status")).toHaveText("Tap the opposite corner");
-  const other = (await grid(page))(2, 4);
-  if (hasTouch) await page.touchscreen.tap(...other);
-  else await page.mouse.click(...other);
+  await tapMap(page, hasTouch, 2, 4);
   await expect(page.locator("[data-vertex]")).toHaveCount(4);
   expect(await ha.calls()).toEqual([]);
   await apply.click();
   expect(await ha.calls()).toEqual([["text", "set_value", { entity_id: slot, value: saved }]]);
   await ha.report(proStates({ polygon_zone_1: saved }));
   await expect(page.getByRole("status")).toHaveText("Applied");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Signals", exact: true }).click();
   await expect(page.getByRole("complementary")).toBeVisible();
 });
 
@@ -144,7 +153,7 @@ test("moving the card between dashboard and editor cancels an unfinished drag", 
   await page.mouse.up();
   await ha.setEditing(false);
   await ha.report(proStates({ occupancy: "on" }));
-  await expect(page.getByRole("banner")).toContainText("Detected");
+  await expect(page.getByRole("banner")).toContainText("Occupied");
   await page.getByRole("button", { name: "Coordinates" }).click();
   await expect(page.getByRole("spinbutton", { name: "Vertex 1 X" })).toHaveValue("-2");
   await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();

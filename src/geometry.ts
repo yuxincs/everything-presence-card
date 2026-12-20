@@ -189,18 +189,23 @@ export function mapProjection(b: Bounds) {
   };
 }
 
+export function radarPoint(
+  radar: Radar,
+  distance: number,
+  angle: number,
+  { sx, sy }: ReturnType<typeof mapProjection>,
+): Point {
+  const radians = (angle * Math.PI) / 180;
+  return [sx(radar.x + distance * Math.sin(radians)), sy(radar.y + distance * Math.cos(radians))];
+}
+
 export function radarArc(
   radar: Radar,
   distance: number,
   projection: ReturnType<typeof mapProjection>,
 ) {
-  const { sx, sy } = projection;
-  const point = (angle: number): Point => [
-    sx(radar.x + distance * Math.sin((angle * Math.PI) / 180)),
-    sy(radar.y + distance * Math.cos((angle * Math.PI) / 180)),
-  ];
-  const a = point(radar.heading - radar.fov / 2);
-  const b = point(radar.heading + radar.fov / 2);
+  const a = radarPoint(radar, distance, radar.heading - radar.fov / 2, projection);
+  const b = radarPoint(radar, distance, radar.heading + radar.fov / 2, projection);
   return `M ${a.join(" ")} A ${distance * projection.scale} ${distance * projection.scale} 0 ${radar.fov > 180 ? 1 : 0} 1 ${b.join(" ")}`;
 }
 

@@ -257,7 +257,6 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     }
     return [signal];
   });
-  signals.push(...zoneSignals);
   if (detailId && detail === "None") {
     signals.push({ name: "Target tracking", entity: detailId, state: "disabled" });
   }
@@ -300,7 +299,9 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     slots,
     occupiedZones,
     targets,
+    occupancy,
     signals,
+    zoneSignals,
     mode,
     tracking,
     ranges,

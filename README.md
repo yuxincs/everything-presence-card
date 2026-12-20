@@ -3,7 +3,7 @@
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two occupied zones, two clear zones, striped exclusions, an entry zone and live signals on the right" />
+  <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two targets, four detection zones, an entry and controls for signals and zone editing" />
 </p>
 
 This card shows movement and occupancy on a live radar in Home Assistant. Draw detection zones around seating areas, exclusion zones to ignore movement from fans, and entry zones across doorways.
@@ -46,13 +46,13 @@ If you manage HACS resources in YAML, use `/hacsfiles/everything-presence-card/e
 
 </details>
 
-Expand **Occupancy** to see individual signals. Expand a target to see its distance, angle and speed. Tap any reading to open its Home Assistant entity.
+Tap **Signals** to see readings, the grid and striped exclusion zones. Expand **Occupancy** for individual sensors, or tap a numbered target on the radar for its measurements. Tap a reading to open its Home Assistant entity.
 
 ## Draw or edit zones
 
-1. Select a slot below the radar and choose **Draw zone** or **Edit zone**.
+1. Tap **Edit zones** and select a slot, or tap a zone on the radar. Choose **Draw zone** or **Edit zone**.
 2. Tap at least three corners and choose **Finish drawing**, or choose **Rectangle** and tap two opposite corners. Drag a corner to reshape the zone or drag inside to move it.
-3. If prompted, choose **Enable polygon mode**. Choose **Apply** to save the zone to the sensor.
+3. If prompted, choose **Enable polygon mode**. Choose **Apply** to save to the sensor, then **Done** to return to the radar.
 
 For precise edits, open **Coordinates** and enter values in metres. To remove a saved zone, choose **Edit zone → Delete zone → Apply deletion**.
 

@@ -312,7 +312,6 @@ export class EverythingPresenceCard extends HTMLElement {
     const radar = radarPlot(this.map, entities, zones, this.trails, {
       mode: this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
       selected: this.zonesOpen ? selected : -1,
-      detailed: this.zonesOpen || showSignals,
       invalid: !!controls && !!controls.shapeError,
       snap: this.snap,
       selection: this.selection,

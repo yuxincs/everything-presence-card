@@ -46,7 +46,7 @@ If you manage HACS resources in YAML, use `/hacsfiles/everything-presence-card/e
 
 </details>
 
-Tap **Signals** to see readings, the grid and striped exclusion zones. Expand **Occupancy** for individual sensors, or tap a numbered target on the radar for its measurements. Tap a reading to open its Home Assistant entity.
+The radar shows all saved zones on a grid, with stripes for exclusion zones. Tap a numbered target for its measurements or open **Signals** for all readings. Expand **Occupancy** for individual sensors. Tap a reading to open its Home Assistant entity.
 
 ## Draw or edit zones
 

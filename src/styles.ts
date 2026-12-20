@@ -146,7 +146,6 @@ export const styles = /* css */ `
     text-anchor: middle;
     font-size: clamp(7px, 18px - 1.6cqi, 16px);
   }
-  [data-map].overview { max-width: 740px; margin-inline: auto; }
   [data-map].drawing { touch-action: none; cursor: crosshair; }
   [data-map].edit { touch-action: none; }
   .edit [data-selected-zone] { cursor: move; }
@@ -164,10 +163,6 @@ export const styles = /* css */ `
   .zone.entry { color: var(--purple-color, #a36bdb); }
   .zone.invalid { color: var(--warning-color); }
   polygon { fill: currentColor; fill-opacity: .08; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
-  .overview .zone:not([data-occupied]) polygon { stroke-dasharray: 5 3; stroke-opacity: .75; }
-  .overview .detection:not([data-occupied]) { color: var(--secondary-text-color); }
-  .overview .zone:not([data-occupied]) .zone-name { fill: currentColor; }
-  .overview .zone[data-occupied] { color: color-mix(in srgb, var(--success-color) 75%, var(--primary-text-color)); }
   .selected polygon, .zone:hover polygon { stroke-width: 2.5; fill-opacity: .17; }
   .zone[data-occupied] polygon { fill-opacity: .24; }
   .zone[data-occupied] .zone-name { font-weight: var(--ha-font-weight-bold); }

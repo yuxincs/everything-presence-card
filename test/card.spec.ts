@@ -159,7 +159,10 @@ function openPro(page: Page, readings: Record<string, string>) {
   });
 }
 
-test("the overview separates target readings from zone selection", async ({ page, hasTouch }) => {
+test("opening target readings keeps the grid and all saved zones visible", async ({
+  page,
+  hasTouch,
+}) => {
   const ha = await openPro(page, {
     occupancy: "on",
     tracking_detection_range: "600",
@@ -169,32 +172,50 @@ test("the overview separates target readings from zone selection", async ({ page
     zone_1_presence: "on",
     polygon_zone_1: "-2000:2000;2000:2000;2000:4000;-2000:4000",
     polygon_exclusion_1: "-3000:1000;-1000:1000;-2000:1500",
+    polygon_entry_1: "1000:500;2500:500;2500:1200;1000:1200",
   });
   const press = (item: Locator) => (hasTouch ? item.tap() : item.click());
   const radar = page.getByRole("img");
   const signals = page.getByRole("button", { name: "Signals", exact: true });
   const picker = page.getByRole("combobox", { name: "Zone" });
   const exclusion = radar.locator(".exclusion polygon");
+  async function expectMapLayers() {
+    await expect(radar.locator('rect[fill="url(#grid)"]')).toBeVisible();
+    const axes = radar.locator("g.axis");
+    await expect(axes).toBeVisible();
+    await expect(axes.getByText("-6", { exact: true })).toBeVisible();
+    // Both axes reach the configured six-metre limit.
+    await expect(axes.getByText("6", { exact: true })).toHaveCount(2);
+    await expect(radar.locator(".detection polygon")).toBeVisible();
+    await expect(radar.locator(".entry polygon")).toBeVisible();
+    await expect(exclusion).toBeVisible();
+    await expect(exclusion).toHaveCSS("fill", /#exclude/);
+  }
+
   await expect(page.getByRole("banner")).toContainText("Occupied · 1 target");
   await expect(signals).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("complementary")).toBeHidden();
   await expect(picker).toBeHidden();
-  await expect(exclusion).toBeHidden();
-  await expect(radar.getByText("2 m", { exact: true })).toBeVisible();
+  await expectMapLayers();
   await press(radar.locator("[data-xy-target]"));
   await expect(signals).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Target 1 speed" })).toContainText("0.28 m/s");
   await expect(picker).toBeHidden();
-  await expect(exclusion).toBeVisible();
+  await expectMapLayers();
   await signals.press("Enter");
   await expect(signals).toBeFocused();
-  await expect(exclusion).toBeHidden();
+  await expect(signals).toHaveAttribute("aria-expanded", "false");
+  await expectMapLayers();
   await press(radar.getByText("Zone 1", { exact: true }));
   await expect(picker.locator("option:checked")).toHaveText("Zone 1");
   await expect(exclusion).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(picker).toBeHidden();
   await expect(signals).toHaveAttribute("aria-expanded", "false");
+  await press(exclusion);
+  await expect(picker.locator("option:checked")).toHaveText("Exclusion Zone 1");
+  await page.getByRole("button", { name: "Edit zone", exact: true }).click();
+  await expect(radar.locator("[data-vertex]")).toHaveCount(3);
   expect(await ha.calls()).toEqual([]);
 });
 

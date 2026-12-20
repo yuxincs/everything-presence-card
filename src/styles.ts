@@ -24,10 +24,9 @@ const sharedStyles = /* css */ `
 `;
 
 export const editorStyles = /* css */ `
-  ${sharedStyles}
-  label { display: block; margin: 16px 0; }
-  label input { display: block; width: 100%; margin-top: 6px; text-overflow: ellipsis; }
-  .error:empty { margin: 0; }
+  label { display: block; margin-block: var(--ha-space-4); }
+  input, select { box-sizing: border-box; width: 100%; font: inherit; padding: var(--ha-space-2); }
+  p { color: var(--secondary-text-color); }
 `;
 
 export const styles = /* css */ `

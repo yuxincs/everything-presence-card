@@ -5,6 +5,8 @@ export type ZoneType = "detection" | "exclusion";
 export interface CardConfig {
   type?: string;
   title?: string;
+  device_id?: string;
+  // Retained for existing dashboards and hosts without a device registry.
   entity_prefix?: string;
 }
 
@@ -30,8 +32,6 @@ export interface Radar {
   range: number;
 }
 
-export type Scale = 1 | 0.01 | 0.001;
-
 // Only the state attributes the card consumes are part of this contract.
 export interface EntityState {
   state: string;
@@ -55,7 +55,20 @@ export type ServiceCall =
 
 export type States = Record<string, EntityState>;
 
+export interface DeviceEntry {
+  name?: string | null;
+  name_by_user?: string | null;
+  model?: string | null;
+  model_id?: string | null;
+  manufacturer?: string | null;
+  area_id?: string | null;
+  disabled_by?: string | null;
+}
+
 export interface HomeAssistant {
   states: States;
+  devices?: Record<string, DeviceEntry>;
+  entities?: Record<string, { device_id?: string | null; name?: string | null }>;
+  areas?: Record<string, { name: string }>;
   callService(...args: ServiceCall): void | Promise<unknown>;
 }

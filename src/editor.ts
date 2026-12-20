@@ -1,42 +1,68 @@
-import { defaultTitle, normalizeConfig } from "./config.ts";
-import { entityPrefixes } from "./discovery.ts";
-import { errorMessage, esc } from "./dom.ts";
+import { devicePicker } from "./devices.ts";
+import { eventValue } from "./dom.ts";
 import { editorStyles } from "./styles.ts";
 import type { CardConfig, HomeAssistant } from "./types.ts";
 
+function schema(options: { label: string; value: string }[]) {
+  return [
+    { name: "title", selector: { text: {} } },
+    { name: "device_id", selector: { select: { mode: "dropdown", options } } },
+  ];
+}
+
 export class EverythingPresenceCardEditor extends HTMLElement {
-  private readonly root = this.attachShadow({ mode: "open" });
-  private readonly titleInput = document.createElement("input");
-  private readonly prefixInput = document.createElement("input");
-  private readonly suggestions = document.createElement("datalist");
-  private readonly error = document.createElement("p");
+  private readonly controls = customElements.get("ha-form")
+    ? { form: document.createElement("ha-form") }
+    : { title: document.createElement("input"), device: document.createElement("select") };
+  private readonly empty = document.createElement("p");
+  private ha?: HomeAssistant;
   private config: CardConfig = {};
+  private picker = devicePicker(undefined, {});
 
   constructor() {
     super();
-    this.root.innerHTML = `<style>${editorStyles}</style>`;
-    this.prefixInput.placeholder = "living_room";
-    this.prefixInput.autocapitalize = "none";
-    this.prefixInput.spellcheck = false;
-    this.prefixInput.setAttribute("list", "prefixes");
-    this.prefixInput.addEventListener("input", () => this.validatePrefix());
-    this.suggestions.id = "prefixes";
-    this.error.className = "error";
-    this.error.setAttribute("role", "alert");
-    this.root.append(
-      label("Title", this.titleInput),
-      label("Entity prefix", this.prefixInput),
-      this.suggestions,
-      this.error,
-    );
-    this.root.addEventListener("change", () => this.save());
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>${editorStyles}</style>`;
+    const { form, title, device } = this.controls;
+    if (form) {
+      Object.assign(form, {
+        schema: schema([]),
+        computeLabel: ({ name }: { name: string }) => (name === "title" ? "Title" : "Device"),
+      });
+      form.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const data = eventValue(event);
+        if (!data || typeof data !== "object") return;
+        this.save(
+          "title" in data && typeof data.title === "string" ? data.title : "",
+          "device_id" in data && typeof data.device_id === "string" ? data.device_id : "",
+        );
+      });
+      root.append(form);
+    } else {
+      root.append(label("Title", title), label("Device", device));
+      root.addEventListener("change", () => this.save(title.value.trim(), device.value));
+    }
+    this.empty.textContent = "No Everything Presence devices found.";
+    this.empty.setAttribute("role", "status");
+    this.empty.hidden = true;
+    root.append(this.empty);
   }
 
   set hass(hass: HomeAssistant) {
-    const options = entityPrefixes(hass.states)
-      .map((prefix) => `<option value="${esc(prefix)}"></option>`)
-      .join("");
-    if (this.suggestions.innerHTML !== options) this.suggestions.innerHTML = options;
+    if (this.controls.form) Object.assign(this.controls.form, { hass });
+    const previous = this.ha;
+    this.ha = hass;
+    if (
+      hass.entities &&
+      hass.devices &&
+      previous?.entities === hass.entities &&
+      previous.devices === hass.devices &&
+      previous.areas === hass.areas &&
+      this.picker.options.some(({ value }) => !value.startsWith("prefix:"))
+    )
+      return;
+    this.refresh(false);
   }
 
   setConfig(config: CardConfig) {
@@ -53,36 +79,43 @@ export class EverythingPresenceCardEditor extends HTMLElement {
     ])
       delete next[key];
     this.config = next;
-    this.titleInput.value = config.title ?? "";
-    this.prefixInput.value = config.entity_prefix ?? "";
-    this.titleInput.placeholder = defaultTitle(this.prefixInput.value);
-    this.validatePrefix();
+    this.refresh(true);
   }
 
-  private validatePrefix() {
-    try {
-      normalizeConfig({ entity_prefix: this.prefixInput.value.trim() });
-      this.prefixInput.removeAttribute("aria-invalid");
-      this.error.textContent = "";
-    } catch (error) {
-      this.prefixInput.setAttribute("aria-invalid", "true");
-      this.error.textContent = errorMessage(error);
+  private refresh(reset: boolean) {
+    const { form, title, device } = this.controls;
+    const { options, selected } = devicePicker(this.ha, this.config);
+    this.empty.hidden = !this.ha || !!options.length;
+    const changed = JSON.stringify(options) !== JSON.stringify(this.picker.options);
+    if (!reset && !changed && selected === this.picker.selected) return;
+    this.picker = { options, selected };
+    if (form) {
+      if (changed) Object.assign(form, { schema: schema(options) });
+      Object.assign(form, { data: { title: this.config.title, device_id: selected || undefined } });
+    } else {
+      if (reset) title.value = this.config.title ?? "";
+      if (changed || reset)
+        device.replaceChildren(
+          new Option("Select a device", ""),
+          ...options.map(({ label, value }) => new Option(label, value)),
+        );
+      device.value = selected;
+      device.disabled = !options.length;
+      title.placeholder =
+        options.find(({ value }) => value === selected)?.label ?? "Everything Presence";
     }
   }
 
-  reportValidity() {
-    if (!this.error.textContent) return true;
-    this.prefixInput.focus();
-    return false;
-  }
-
-  private save() {
-    if (this.error.textContent) return;
-    const title = this.titleInput.value.trim();
-    const entity_prefix = this.prefixInput.value.trim();
-    const config: CardConfig = { ...this.config, title, entity_prefix };
+  private save(title: string, selected: string) {
+    if (selected && !this.picker.options.some(({ value }) => value === selected)) return;
+    const config: CardConfig = { ...this.config, title };
     if (!title) delete config.title;
-    if (!entity_prefix) delete config.entity_prefix;
+    if (selected !== this.picker.selected) {
+      delete config.device_id;
+      delete config.entity_prefix;
+      if (selected.startsWith("prefix:")) config.entity_prefix = selected.slice(7);
+      else if (selected) config.device_id = selected;
+    }
     this.setConfig(config);
     this.dispatchEvent(
       new CustomEvent("config-changed", {
@@ -94,8 +127,8 @@ export class EverythingPresenceCardEditor extends HTMLElement {
   }
 }
 
-function label(text: string, input: HTMLInputElement) {
+function label(text: string, field: HTMLElement) {
   const label = document.createElement("label");
-  label.append(text, input);
+  label.append(text, field);
   return label;
 }

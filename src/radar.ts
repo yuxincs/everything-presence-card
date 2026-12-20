@@ -8,23 +8,12 @@ import {
   radarArc,
   targetCoverage,
 } from "./geometry.ts";
-import { available, unitScale } from "./home-assistant.ts";
-import type { Bounds, EntityState, Point, Radar, States } from "./types.ts";
+import { metres, reading } from "./home-assistant.ts";
+import type { Bounds, Point, Radar, States } from "./types.ts";
 import type { ZoneView } from "./zones.ts";
 
 type Projection = ReturnType<typeof mapProjection>;
 export type MapMode = "view" | "edit" | "draw";
-
-function reading(state: EntityState | undefined, scale = 1) {
-  if (!state || !available(state) || !state.state.trim()) return undefined;
-  const n = Number(state.state);
-  return Number.isFinite(n) ? n * scale : undefined;
-}
-
-function metres(state: EntityState | undefined) {
-  const scale = unitScale(state);
-  return scale && reading(state, scale);
-}
 
 export function radarMap(
   { targets, slots, angle, range }: Entities,
@@ -75,7 +64,6 @@ export function radarMap(
 function targetMarker(
   target: Entities["targets"][number],
   index: number,
-  states: States,
   bounds: Bounds,
   radar: Radar,
   projection: Projection,
@@ -83,16 +71,14 @@ function targetMarker(
   const { name } = target;
   const diagnostic = (detail: string) => ({
     label: `${name}: ${detail}`,
-    active: target.active,
+    entity: target.entity,
     detail,
     marker: "",
   });
-  const signal = states[target.active]?.state;
-  if (signal === "off") return diagnostic("clear");
-  if (!signal) return diagnostic("enable target-active reporting on the sensor");
-  if (signal !== "on") return diagnostic(`active signal ${signal}`);
+  if (target.state === "off") return diagnostic("clear");
+  if (target.state !== "on") return diagnostic(target.state);
   if ("distance" in target) {
-    const distance = metres(states[target.distance]);
+    const { distance } = target;
     if (distance === undefined || distance < 0) return diagnostic("distance unavailable");
     const result = diagnostic(`${Number(distance.toFixed(3))} m · bearing unknown`);
     if (distance > 0) {
@@ -109,9 +95,9 @@ function targetMarker(
     return result;
   }
 
-  const x = metres(states[target.x]);
-  const y = metres(states[target.y]);
-  if (x === undefined || y === undefined) return diagnostic("coordinates unavailable");
+  const { x, y } = target;
+  if (x === undefined || y === undefined || (x === 0 && y === 0))
+    return diagnostic("coordinates unavailable");
 
   const notes = [`X ${Number(x.toFixed(3))}, Y ${Number(y.toFixed(3))} m`];
   const outside = x < bounds.x_min || x > bounds.x_max || y < bounds.y_min || y > bounds.y_max;
@@ -212,7 +198,6 @@ function handles(points: Point[], { sx, sy }: Projection) {
 export function radarPlot(
   { radar, bounds, description }: ReturnType<typeof radarMap>,
   entities: Entities,
-  states: States,
   zones: ZoneView[],
   selected: number,
   mode: MapMode,
@@ -223,7 +208,7 @@ export function radarPlot(
   const origin = `x="${MAP_PADDING}" y="${MAP_PADDING}"`;
   const plot = `${origin} width="${PLOT_WIDTH}" height="${height}"`;
   const targets = entities.targets.map((target, i) =>
-    targetMarker(target, i, states, bounds, radar, projection),
+    targetMarker(target, i, bounds, radar, projection),
   );
   const labels = targets.map((t) => t.label).join("; ");
   const shapes = zones.map((view, i) => zoneShape(view, i, projection, i === selected, invalid));

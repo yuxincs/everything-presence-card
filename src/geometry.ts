@@ -6,7 +6,7 @@ const JSON_LIMIT = 256;
 
 // Match the full device prefix so e.g. "office" cannot claim "office_desk".
 export const polygonEntityPattern =
-  /^text\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_)?(?:poly|polygon)_(zone_[1-4]|exclusion_[12])$/;
+  /^text\.(?:([a-z0-9_]+?)_)?(?:(?:ld2450|tracking)_)?(?:poly|polygon)_(zone_[1-4]|exclusion_[12])$/;
 
 export function nativePolygonSlot(
   entity?: string,

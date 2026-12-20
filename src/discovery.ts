@@ -1,77 +1,62 @@
-import { nativePolygonSlot, polygonEntityPattern } from "./geometry.ts";
-import type { States, Zone } from "./types.ts";
+import { deviceName } from "./devices.ts";
+import { nativePolygonSlot } from "./geometry.ts";
+import { metres } from "./home-assistant.ts";
+import type { CardConfig, HomeAssistant, States, Zone } from "./types.ts";
 
 export type Entities = ReturnType<typeof discover>;
-
-const sources = [
-  /^binary_sensor\.([a-z0-9_]+)_(?:mmwave(?:_presence)?|static_presence|tracking_presence|target_presence)$/,
-  /^binary_sensor\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_target_|target_?)[1-3]_(?:active|presence|present)$/,
-  /^sensor\.([a-z0-9_]+)_mmwave_target_distance$/,
-  /^sensor\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_target_|target_?)[1-3]_[xy]$/,
-  polygonEntityPattern,
-  /^binary_sensor\.(everything_presence_(?:one|lite|pro)(?:_[a-z0-9_]+)?)_occupancy$/,
-];
-
-export function entityPrefixes(states: States) {
-  const prefixes = new Set<string>();
-  for (const id of Object.keys(states)) {
-    for (const pattern of sources) {
-      const prefix = pattern.exec(id)?.[1];
-      if (!prefix) continue;
-      prefixes.add(prefix);
-      break;
-    }
-  }
-  return [...prefixes].sort();
-}
 
 interface Signal {
   name: string;
   entity: string;
+  state: string;
 }
 
-type Target = { name: string; active: string } & (
-  { slot: number; x: string; y: string } | { distance: string }
-);
+type Find = (domain: string, suffixes: string[]) => string | undefined;
 
-function targetsFor(prefix: string, states: States): Target[] {
-  if (!prefix) return [];
-  const targets = [1, 2, 3].flatMap((slot): Target[] => {
+type Target = Signal &
+  (
+    | { slot: number; x: number | undefined; y: number | undefined }
+    | { distance: number | undefined }
+  );
+
+function targetsFor(find: Find, states: States): Target[] {
+  const targets = [1, 2, 3].flatMap((slot) => {
     const stems = [
       `target_${slot}`,
       `target${slot}`,
       `ld2450_target_${slot}`,
       `tracking_target_${slot}`,
     ];
-    const stem = stems.find(
-      (s) => states[`sensor.${prefix}_${s}_x`] || states[`sensor.${prefix}_${s}_y`],
+    const xId = find(
+      "sensor",
+      stems.map((s) => s + "_x"),
     );
-    const active = stems
-      .flatMap((s) =>
-        ["active", "presence", "present"].map((suffix) => `binary_sensor.${prefix}_${s}_${suffix}`),
-      )
-      .find((id) => states[id]);
-    if (!stem && !active) return [];
-    const base = stem ?? `target_${slot}`;
-    return [
-      {
-        name: `Target ${slot}`,
-        slot,
-        x: `sensor.${prefix}_${base}_x`,
-        y: `sensor.${prefix}_${base}_y`,
-        active: active ?? `binary_sensor.${prefix}_${base}_active`,
-      },
-    ];
+    const yId = find(
+      "sensor",
+      stems.map((s) => s + "_y"),
+    );
+    const active = find(
+      "binary_sensor",
+      stems.flatMap((s) => [s + "_active", s + "_presence", s + "_present"]),
+    );
+    const flag = active && states[active]?.state;
+    const entity = active ?? xId ?? yId;
+    if (!entity) return [];
+    const x = xId ? metres(states[xId]) : undefined;
+    const y = yId ? metres(states[yId]) : undefined;
+    const state = flag || "unavailable";
+    return [{ name: `Target ${slot}`, slot, x, y, entity, state }];
   });
   if (targets.length) return targets;
-  const distance = `sensor.${prefix}_mmwave_target_distance`;
-  if (!states[distance]) return [];
-  const active = `binary_sensor.${prefix}_mmwave`;
+  const distance = find("sensor", ["mmwave_target_distance"]);
+  if (!distance) return [];
+  const active = find("binary_sensor", ["mmwave", "mmwave_presence"]);
   return [
     {
       name: "EP1 target distance",
-      distance,
-      active: states[active] ? active : active + "_presence",
+      distance: metres(states[distance]),
+      entity: active ?? distance,
+      state: (active && states[active]?.state) ?? "unavailable",
     },
   ];
 }
@@ -84,22 +69,69 @@ const signalGroups: [string, string[]][] = [
   ["PIR motion", ["motion", "pir"]],
 ];
 
-export function discover(prefix: string, states: States) {
-  function find(domain: string, suffixes: string[]) {
-    if (!prefix) return undefined;
-    return suffixes.map((s) => `${domain}.${prefix}_${s}`).find((id) => states[id]);
+export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: string[]) {
+  const { device_id, entity_prefix } = config;
+  const device = device_id ? hass?.devices?.[device_id] : undefined;
+  const title = config.title || deviceName(device);
+
+  // Track registered entities even if their first state has not arrived yet.
+  let tracked = memberIds;
+  if (!tracked && device_id && !device?.disabled_by && (device || !hass?.devices)) {
+    tracked = Object.keys(hass?.entities ?? {}).filter(
+      (id) => hass?.entities?.[id]?.device_id === device_id,
+    );
+  }
+  if (!tracked && entity_prefix && !device_id) {
+    tracked = Object.keys(hass?.states ?? {}).filter((id) =>
+      id.startsWith(entity_prefix + "_", id.indexOf(".") + 1),
+    );
   }
 
-  const ids = prefix
-    ? Object.keys(states).filter((id) => id.startsWith(prefix + "_", id.indexOf(".") + 1))
-    : [];
+  // Retained drafts must not see states reassigned to another device.
+  const states: States = {};
+  for (const id of tracked ?? []) {
+    const state = hass?.states[id];
+    if (state) states[id] = state;
+  }
+  const ids = Object.keys(states);
+  const names = new Map<string, string>();
+  if (device_id) {
+    for (const id of ids) {
+      const name = hass?.entities?.[id]?.name?.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      if (name) names.set(id.split(".")[0] + "." + name, id);
+    }
+  }
+
+  function find(domain: string, suffixes: string[]) {
+    if (!device_id)
+      return suffixes.map((s) => `${domain}.${entity_prefix}_${s}`).find((id) => states[id]);
+
+    // ESPHome's entity suffixes survive a device rename. The registry display
+    // name can also identify a reading with an individually renamed entity ID.
+    for (const suffix of suffixes) {
+      const id = ids.find(
+        (id) =>
+          id.startsWith(domain + ".") &&
+          (id === domain + "." + suffix || id.endsWith("_" + suffix)) &&
+          !/(?:^|[._])(?:zone|exclusion)_?\d+_occupancy$/.test(id),
+      );
+      if (id) return id;
+    }
+    if (domain !== "switch") {
+      for (const suffix of suffixes) {
+        const id = names.get(domain + "." + suffix);
+        if (id) return id;
+      }
+    }
+    return undefined;
+  }
+
   const slots = ids
     .flatMap((entity): Zone[] => {
-      const slot = nativePolygonSlot(entity, prefix);
+      const slot = nativePolygonSlot(entity, device_id ? undefined : entity_prefix);
       if (!slot) return [];
       const fallback = `${slot.type === "exclusion" ? "Exclusion" : "Zone"} ${slot.slot}`;
       const label = states[entity]?.attributes.friendly_name?.trim();
-      // The generated friendly name often starts with a long device name.
       const name =
         !label || /\b(?:zone|exclusion)\s*\d+(?:\s+polygon)?$/i.test(label) ? fallback : label;
       return [{ entity, name, type: slot.type, slot: slot.slot }];
@@ -108,14 +140,14 @@ export function discover(prefix: string, states: States) {
       (a, b) => a.type.localeCompare(b.type) || a.slot - b.slot || a.entity.localeCompare(b.entity),
     );
 
-  const targets = targetsFor(prefix, states);
+  const targets = targetsFor(find, states);
   const signals: Signal[] = [];
   for (const [name, suffixes] of signalGroups) {
     const entity = find("binary_sensor", suffixes);
-    if (entity) signals.push({ name, entity });
+    if (entity) signals.push({ name, entity, state: states[entity]?.state ?? "unavailable" });
   }
-  for (const { active, name } of targets) {
-    if (!signals.some((s) => s.entity === active)) signals.push({ name, entity: active });
+  for (const target of targets) {
+    if (!signals.some((s) => s.entity === target.entity)) signals.push(target);
   }
   const mode = find("switch", [
     "polygon_zones",
@@ -142,5 +174,15 @@ export function discover(prefix: string, states: States) {
     "tracking_installation_angle",
     "installation_angle",
   ]);
-  return { slots, targets, signals, mode, range, angle, ids };
+  return {
+    title,
+    states,
+    slots,
+    targets,
+    signals,
+    mode,
+    range,
+    angle,
+    ids: tracked ?? [],
+  };
 }

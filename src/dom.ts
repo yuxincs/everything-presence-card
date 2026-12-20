@@ -21,3 +21,9 @@ export function errorMessage(error: unknown): string {
   }
   return String(error);
 }
+
+export function eventValue(event: Event): unknown {
+  if (!("detail" in event)) return undefined;
+  const { detail } = event;
+  return detail && typeof detail === "object" && "value" in detail ? detail.value : undefined;
+}

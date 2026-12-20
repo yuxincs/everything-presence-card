@@ -90,20 +90,26 @@ const firstSlot = "text.everything_presence_lite_polygon_zone_1";
 const slot = "text.everything_presence_lite_polygon_zone_2";
 const entityState = (state: string) => ({ state, attributes: {} });
 
+function ownedBy(device_id: string, states: Record<string, unknown>) {
+  return Object.fromEntries(Object.keys(states).map((id) => [id, { device_id }]));
+}
+
 test("only the dashboard edit dialog shows card settings", async ({ page }) => {
   const ha = await openDashboard(page, {
     config: { title: "Office", ...liteConfig },
     states: { ...lite.detected, [firstSlot]: entityState("0:1000;1000:1000;0:3000") },
   });
   const card = page.locator("everything-presence-card");
-  const settings = page.getByLabel(/^(Title|Entity prefix)$/);
+  const settings = page.getByLabel(/^(Title|Device)$/);
   await expect(settings).toHaveCount(0);
   await expect(card.getByRole("heading", { name: "Office" })).toBeVisible();
   await ha.setEditing(true);
   const dialog = page.getByRole("dialog", { name: "Edit card" });
   await expect(dialog.getByLabel("Title")).toHaveValue("Office");
-  await expect(dialog.getByLabel("Entity prefix")).toHaveValue(liteConfig.entity_prefix);
-  await expect(card.getByLabel(/^(Title|Entity prefix)$/)).toHaveCount(0);
+  await expect(dialog.getByLabel("Device").locator("option:checked")).toHaveText(
+    "Everything Presence Lite",
+  );
+  await expect(card.getByLabel(/^(Title|Device)$/)).toHaveCount(0);
   await change(dialog.getByLabel("Title"), "Studio");
   await ha.setEditing(false);
   await expect(dialog).toBeHidden();
@@ -115,56 +121,171 @@ test("only the dashboard edit dialog shows card settings", async ({ page }) => {
   expect(await ha.calls()).toEqual([]);
 });
 
-test("the editor suggests prefixes and previews only valid changes without writing", async ({
+test("the device menu follows Home Assistant names and preserves the chosen ID", async ({
   page,
 }) => {
+  const devices = {
+    one: { name_by_user: "Kitchen", name: "EP1", model: "Everything Presence One" },
+    lite: { name: "Study", model: "Everything Presence Lite" },
+    pro: { name: "Hall", model: "Everything Presence Pro" },
+    other: { name: "Smart plug", model: "Switch" },
+    disabled: { name: "Old", model: "Everything Presence Pro", disabled_by: "user" },
+  };
   const ha = await openDashboard(page, {
-    states: { ...one.signals, "binary_sensor.hall_occupancy": entityState("on") },
+    states: { ...one.signals, ...lite.detected, "binary_sensor.hall_occupancy": entityState("on") },
+    entities: {
+      ...ownedBy("lite", lite.detected),
+      ...ownedBy("one", one.signals),
+      "binary_sensor.hall_occupancy": { device_id: "other" },
+    },
+    devices,
     edit: true,
   });
   const editor = page.locator("everything-presence-card-editor");
-  const error = editor.getByRole("alert");
-  const prefix = editor.getByLabel("Entity prefix");
+  const device = editor.getByLabel("Device");
   const title = editor.getByLabel("Title");
-  const setup = page.getByText("Edit this card to choose a sensor.");
-  const suggestions = () =>
-    prefix.evaluate((input: HTMLInputElement) =>
-      Array.from(input.list?.options ?? [], (option) => option.value).sort(),
-    );
-
+  const setup = page.getByText("Edit this card to choose a device.");
   await expect(editor.locator("input, select, textarea")).toHaveCount(2);
-  await expect(title).toBeVisible();
-  await expect(prefix).toHaveValue("");
+  await expect(editor.getByLabel("Entity prefix")).toHaveCount(0);
+  await expect(device.locator("option")).toHaveText([
+    "Select a device",
+    "Hall",
+    "Kitchen",
+    "Study",
+  ]);
   await expect(setup).toBeVisible();
-  await expect(page.getByRole("img")).toHaveCount(0);
-  expect(await suggestions()).toEqual([oneConfig.entity_prefix]);
-  await prefix.fill("eve");
-  await ha.report(lite.detected);
-  await expect(prefix).toHaveValue("eve");
-  expect(await suggestions()).toEqual([liteConfig.entity_prefix, oneConfig.entity_prefix]);
-
-  await change(prefix, oneConfig.entity_prefix);
-  await expect(setup).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Everything Presence One" })).toBeVisible();
+  await device.selectOption({ label: "Kitchen" });
+  await expect(page.getByRole("heading")).toHaveText("Kitchen");
   await page.getByRole("button", { name: "Presence signals" }).click();
   await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
-  await prefix.fill("sensor.everything_presence_lite");
-  await expect(error).toContainText(/prefix/i);
-  await expect(prefix).toBeFocused();
-  await prefix.press("Tab");
-  await expect(page.getByRole("button", { name: "PIR motion" })).toBeVisible();
 
-  await prefix.fill(liteConfig.entity_prefix);
-  await expect(error).toBeEmpty();
-  await prefix.press("Tab");
+  await device.selectOption({ label: "Study" });
+  expect(await ha.config()).toEqual({ device_id: "lite" });
   await expect(page.getByRole("img")).toHaveAccessibleDescription(/Target 1: X -3\.429/);
+  await ha.report(
+    {},
+    { devices: { ...devices, lite: { ...devices.lite, name_by_user: "Reading nook" } } },
+  );
+  await expect(device).toHaveValue("lite");
+  await expect(page.getByRole("heading")).toHaveText("Reading nook");
   await change(title, " Office ");
-  await expect(title).toHaveValue("Office");
-  await expect(page.getByRole("heading", { name: "Office" })).toBeVisible();
-  await change(prefix, "");
+  await expect(page.getByRole("heading")).toHaveText("Office");
+  expect(await ha.config()).toEqual({ title: "Office", device_id: "lite" });
+  await device.selectOption("");
   await expect(setup).toBeVisible();
   await expect(page.getByRole("img")).toHaveCount(0);
   expect(await ha.calls()).toEqual([]);
+});
+
+test("the editor waits for registry data and disambiguates identical names by room", async ({
+  page,
+}) => {
+  const ha = await openDashboard(page, {
+    states: { "binary_sensor.hall_occupancy": entityState("on") },
+    edit: true,
+  });
+  const chooser = page.getByLabel("Device");
+  await expect(page.getByText("No Everything Presence devices found.")).toBeVisible();
+  await expect(chooser).toBeDisabled();
+  const model = "Everything Presence Pro";
+  const devices = {
+    a: { model, area_id: "k" },
+    b: { model, area_id: "h" },
+  };
+  await ha.report(lite.detected, {
+    devices,
+    entities: ownedBy("b", lite.detected),
+    areas: { h: { name: "Hall" }, k: { name: "Kitchen" } },
+  });
+  await expect(chooser.locator("option")).toHaveText([
+    "Select a device",
+    "Everything Presence Pro · Hall",
+    "Everything Presence Pro · Kitchen",
+  ]);
+  await chooser.selectOption({ label: "Everything Presence Pro · Hall" });
+  await expect(page.locator("[data-xy-target]")).toBeVisible();
+  await ha.report({}, { devices: { a: devices.a } });
+  await expect(page.locator("[data-xy-target]")).toHaveCount(0);
+  await expect(page.getByText(/No matching sensor found/)).toBeVisible();
+  await expect(chooser.locator("option:checked")).toHaveText("Unavailable device");
+  expect(await ha.config()).toEqual({ device_id: "b" });
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a renamed reading still belongs to its device and a reassigned zone cannot be written", async ({
+  page,
+}) => {
+  const x = "sensor.window_position";
+  const y = "sensor.room_target_1_y";
+  const active = "binary_sensor.room_target_1_active";
+  const polygon = "text.room_polygon_zone_1";
+  const states = {
+    [x]: { state: "1000", attributes: { unit_of_measurement: "mm" } },
+    [y]: { state: "2500", attributes: { unit_of_measurement: "mm" } },
+    [active]: entityState("on"),
+    [polygon]: entityState("0:1000;1000:1000;0:3000"),
+    "binary_sensor.room_zone_1_occupancy": entityState("off"),
+  };
+  const entities = {
+    ...ownedBy("chosen", states),
+    [x]: { device_id: "chosen", name: "Target 1 X" },
+    "sensor.room_target_1_x": { device_id: "other" },
+    "switch.room_polygon_mode": { device_id: "other" },
+  };
+  const ha = await openDashboard(page, {
+    config: { device_id: "chosen" },
+    devices: {
+      chosen: { model: "Everything Presence Pro" },
+      other: { model: "Everything Presence Lite" },
+    },
+    entities,
+    states: {
+      ...states,
+      "sensor.room_target_1_x": { state: "999", attributes: { unit_of_measurement: "mm" } },
+      "switch.room_polygon_mode": entityState("off"),
+    },
+  });
+  await expect(page.getByRole("img")).toHaveAccessibleDescription("Target 1: X 1, Y 2.5 m");
+  await page.getByRole("button", { name: "Presence signals" }).click();
+  await expect(page.getByRole("button", { name: "Overall occupancy" })).toHaveCount(0);
+  await editCoordinates(page);
+  await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
+  const apply = page.getByRole("button", { name: "Apply" });
+  await expect(apply).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Enable polygon mode" })).toHaveCount(0);
+  await ha.report({}, { entities: { ...entities, [polygon]: { device_id: "other" } } });
+  await expect(apply).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText("missing");
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a saved device picks up late readings and follows renamed zone entities", async ({
+  page,
+}) => {
+  const previous = "text.polygon_zone_1";
+  const renamed = "text.study_polygon_zone_1";
+  const polygon = entityState("0:1000;1000:1000;0:3000");
+  const ha = await openDashboard(page, {
+    config: { device_id: "study" },
+    devices: { study: { name: "Study", model: "Everything Presence Lite" } },
+    entities: { [previous]: { device_id: "study" } },
+    states: {},
+  });
+  await expect(page.getByText(/No matching sensor found/)).toBeVisible();
+  await ha.report({ [previous]: polygon });
+  await expect(page.getByRole("img")).toBeVisible();
+  await expect(page.getByRole("complementary")).toBeHidden();
+  const options = page.getByRole("combobox", { name: "Zone" }).locator("option");
+  await expect(options).toHaveText(["Zone 1"]);
+  await ha.report({ [renamed]: polygon }, { entities: { [renamed]: { device_id: "study" } } });
+  await expect(options).toHaveText(["Zone 1"]);
+  await editCoordinates(page);
+  await expect(page.getByText(renamed, { exact: true })).toBeVisible();
+  await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
+  await page.getByRole("button", { name: "Apply" }).click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: renamed, value: "0:1000;2000:1000;0:3000" }],
+  ]);
 });
 
 test("pick a zone on the radar before editing its coordinates", async ({ page, hasTouch }) => {
@@ -176,7 +297,8 @@ test("pick a zone on the radar before editing its coordinates", async ({ page, h
       [slot]: entityState("500:1000;3500:1000;3500:3000;500:3000"),
     },
   });
-  await change(page.getByLabel("Entity prefix"), liteConfig.entity_prefix);
+  await page.getByLabel("Device").selectOption({ label: "Everything Presence Lite" });
+  expect(await ha.config()).toEqual(liteConfig);
 
   const selected = page.getByRole("combobox", { name: "Zone" }).locator("option:checked");
   await expect(selected).toHaveText("Zone 1");
@@ -206,11 +328,14 @@ test("only the chosen sensor's zones can be edited when two names share a prefix
 }) => {
   const officeZone = "text.office_tracking_polygon_zone_1";
   const deskZone = "text.office_desk_polygon_zone_2";
-  const ha = await openDashboard(page, { edit: true, states: {} });
-  const prefix = page.getByLabel("Entity prefix");
+  const ha = await openDashboard(page, {
+    config: { entity_prefix: "office_desk" },
+    edit: true,
+    states: {},
+  });
+  const device = page.getByLabel("Device");
   const options = page.getByRole("combobox", { name: "Zone" }).locator("option");
-  // Manual entry works even before Home Assistant has reported any devices.
-  await change(prefix, "office_desk");
+  // Legacy YAML configurations still work before any states have arrived.
   await expect(page.getByText(/No matching sensor found/)).toBeVisible();
   await ha.report({
     "binary_sensor.office_occupancy": entityState("on"),
@@ -219,7 +344,7 @@ test("only the chosen sensor's zones can be edited when two names share a prefix
     [deskZone]: entityState("0:1000;3000:1000;0:3000"),
   });
   await expect(options).toHaveText(["Zone 2"]);
-  await change(prefix, "office");
+  await device.selectOption({ label: "Office" });
   await expect(options).toHaveText(["Zone 1"]);
   expect(await ha.calls()).toEqual([]);
   await editCoordinates(page);

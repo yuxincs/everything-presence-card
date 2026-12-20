@@ -3,13 +3,14 @@ import type { EverythingPresenceCard } from "../src/everything-presence-card.ts"
 import type { CardConfig, HomeAssistant, ServiceCall } from "../src/types.ts";
 
 type States = HomeAssistant["states"];
+type Registries = Pick<HomeAssistant, "devices" | "entities" | "areas">;
 
 declare global {
   interface Window {
     homeAssistant: {
       config: CardConfig;
       setEditing(open: boolean): void;
-      report(changes: States): void;
+      report(changes: States, registries?: Registries): void;
       calls: ServiceCall[];
       moreInfo?: string;
       rejectNext?: string;
@@ -17,7 +18,7 @@ declare global {
   }
 }
 
-interface Dashboard {
+interface Dashboard extends Registries {
   states: States;
   config?: CardConfig;
   edit?: boolean;
@@ -47,7 +48,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
   });
   await page.goto(origin);
 
-  await page.evaluate(({ states, config, edit }: Dashboard) => {
+  await page.evaluate(({ states, config, edit, ...registries }: Dashboard) => {
     const type = "everything-presence-card";
     function isCard(
       ctor: CustomElementConstructor | undefined,
@@ -94,7 +95,7 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
         if (open) {
           editor = Card.getConfigElement();
           editor.setConfig(this.config);
-          editor.hass = { states, callService };
+          editor.hass = { ...registries, states, callService };
           // The dashboard hosts the settings alongside a separate card preview.
           dialog.append(editor, card);
           dialog.showModal();
@@ -105,9 +106,10 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
           document.body.prepend(card);
         }
       },
-      report(changes) {
+      report(changes, updates) {
+        Object.assign(registries, updates);
         states = { ...states, ...changes };
-        const hass = { states, callService };
+        const hass = { ...registries, states, callService };
         card.hass = hass;
         if (editor) editor.hass = hass;
       },
@@ -120,8 +122,11 @@ export async function openDashboard(page: Page, dashboard: Dashboard) {
     config: () => page.evaluate(() => window.homeAssistant.config),
     setEditing: (open: boolean) =>
       page.evaluate((value) => window.homeAssistant.setEditing(value), open),
-    report: (changes: States) =>
-      page.evaluate((patch) => window.homeAssistant.report(patch), changes),
+    report: (changes: States, updates: Registries = {}) =>
+      page.evaluate(({ patch, registry }) => window.homeAssistant.report(patch, registry), {
+        patch: changes,
+        registry: updates,
+      }),
     calls: () => page.evaluate(() => window.homeAssistant.calls),
     moreInfo: () => page.evaluate(() => window.homeAssistant.moreInfo),
     rejectNext: (message: string) =>

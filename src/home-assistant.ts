@@ -1,10 +1,10 @@
-import type { EntityState, Scale, ServiceCall } from "./types.ts";
+import type { EntityState, ServiceCall } from "./types.ts";
 
 export function available(state: EntityState | undefined): boolean {
   return !!state && state.state !== "unknown" && state.state !== "unavailable";
 }
 
-export function unitScale(state: EntityState | undefined): Scale | undefined {
+export function unitScale(state: EntityState | undefined) {
   switch (state?.attributes.unit_of_measurement) {
     case "m":
       return 1;
@@ -15,6 +15,17 @@ export function unitScale(state: EntityState | undefined): Scale | undefined {
     default:
       return undefined;
   }
+}
+
+export function reading(state: EntityState | undefined, scale = 1) {
+  if (!state || !available(state) || !state.state.trim()) return undefined;
+  const n = Number(state.state);
+  return Number.isFinite(n) ? n * scale : undefined;
+}
+
+export function metres(state: EntityState | undefined) {
+  const scale = unitScale(state);
+  return scale && reading(state, scale);
 }
 
 export function settingService(

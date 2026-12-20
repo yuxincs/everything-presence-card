@@ -11,6 +11,7 @@ if (!card || !dialog || !form || !edit)
 
 let config = livingRoom.config;
 card.setConfig(config);
+const { devices, entities } = livingRoom;
 let states = livingRoom.states;
 
 // Simulate Home Assistant readback. Reloading the page restores the sample data.
@@ -21,30 +22,25 @@ const callService: HomeAssistant["callService"] = (...args) => {
     ...states,
     [data.entity_id]: { state: data.value, attributes: states[data.entity_id]?.attributes ?? {} },
   };
-  card.hass = { states, callService };
+  card.hass = { states, devices, entities, callService };
 };
 
 card.addEventListener("hass-more-info", ({ detail: { entityId } }) => {
   window.alert(`${entityId}\n${states[entityId]?.state ?? "Not found"}`);
 });
-card.hass = { states, callService };
+card.hass = { states, devices, entities, callService };
 
 // The dashboard owns the edit dialog. The card only supplies the editor element.
 edit.addEventListener("click", () => {
   const editor = EverythingPresenceCard.getConfigElement();
   let draft = config;
   editor.setConfig(config);
-  editor.hass = { states, callService };
+  editor.hass = { states, devices, entities, callService };
   editor.addEventListener("config-changed", ({ detail }) => {
     draft = detail.config;
   });
-  form.onsubmit = (event) => {
-    if (event.submitter?.getAttribute("value") === "save" && !editor.reportValidity())
-      event.preventDefault();
-  };
   dialog.returnValue = "";
   dialog.onclose = () => {
-    form.onsubmit = null;
     dialog.onclose = null;
     editor.remove();
     if (dialog.returnValue === "save") {

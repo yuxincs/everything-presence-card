@@ -4,16 +4,20 @@ export function defaultTitle(prefix: string) {
     : "Everything Presence";
 }
 
-// Only the title and prefix affect the card. Home Assistant may pass other
-// dashboard metadata alongside them.
+// Home Assistant may pass layout and visibility metadata alongside the card settings.
 export function normalizeConfig(config: unknown) {
   if (!config || typeof config !== "object" || Array.isArray(config))
     throw new Error("Card configuration must be an object.");
   const title = "title" in config ? config.title : undefined;
+  const device = "device_id" in config ? config.device_id : undefined;
   const prefix = "entity_prefix" in config ? config.entity_prefix : undefined;
   if (title !== undefined && typeof title !== "string") throw new Error("Title must be a string.");
+  if (device !== undefined && typeof device !== "string")
+    throw new Error("Device ID must be a string.");
   if (prefix !== undefined && (typeof prefix !== "string" || !/^[a-z0-9_]*$/.test(prefix)))
     throw new Error("Use only lowercase letters, digits and underscores for the entity prefix.");
-  const entity_prefix = prefix ?? "";
-  return { title: title?.trim() || defaultTitle(entity_prefix), entity_prefix };
+  const device_id = device?.trim() ?? "";
+  const entity_prefix = device_id ? "" : (prefix ?? "");
+  const resolvedTitle = title?.trim() || (device_id ? "" : defaultTitle(entity_prefix));
+  return { title: resolvedTitle, device_id, entity_prefix };
 }

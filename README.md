@@ -28,17 +28,19 @@ If you manage resources in YAML, use `/hacsfiles/everything-presence-card/everyt
 
 ## Add the card
 
-In dashboard edit mode, choose **Add card → Everything Presence** or **Edit** on an existing card. Home Assistant opens a separate editor with two fields. Select or type the **Entity prefix** shared by your sensor’s entities. For example, use `living_room` for `sensor.living_room_target_1_x`. **Title** is optional and defaults to a readable version of the prefix. Choose **Save** to return to the radar.
+In dashboard edit mode, choose **Add card → Everything Presence** or **Edit** on an existing card. Select your Everything Presence One, Lite or Pro from **Device** and choose **Save**. Leave **Title** blank to follow the device’s name in Home Assistant.
+
+The dropdown uses Home Assistant’s device registry. It saves the device ID so the card follows the same sensor when you rename it. For YAML, replace the example ID with your device ID from Home Assistant.
 
 ```yaml
 type: custom:everything-presence-card
 title: Living room
-entity_prefix: living_room
+device_id: "0123456789abcdef0123456789abcdef"
 ```
 
-The card discovers presence signals, targets, radar range, installation angle and polygon zones from the prefix. Enable the corresponding entities on the device in Home Assistant. X/Y tracking needs both coordinates in metres, centimetres or millimetres and an active target signal.
+The card discovers presence signals, targets, radar range, installation angle and polygon zones on the selected device. Enable the corresponding entities on the device in Home Assistant. X/Y tracking needs both coordinates in metres, centimetres or millimetres and an active target signal.
 
-When updating an older card, check the prefix before saving. The editor removes retired card settings on save. Zones stored on the sensor stay intact.
+Existing cards using `entity_prefix` keep working. When registry data is unavailable, the dropdown can still group recognizable entity IDs by prefix. Editing the card does not write to the sensor.
 
 The radar shows numbered targets, zone names and a one-metre grid. Stripes mark exclusion zones. Tap the status at the top right for individual presence signals and exact target readings.
 

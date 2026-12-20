@@ -66,7 +66,7 @@ export class EverythingPresenceCard extends HTMLElement {
   private readonly drafts = new Map<Zone, Draft>();
   private readonly rendered = new Map<string, string>();
   private config = normalizeConfig({});
-  private entities = discover(this.config.entity_prefix, {});
+  private entities = discover(this.config);
   private map = radarMap(this.entities, {});
   private readonly zones: Zone[] = [];
   private ha?: HomeAssistant;
@@ -129,9 +129,13 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   setConfig(config: CardConfig) {
-    const previous = this.config.entity_prefix;
+    const previous = this.config;
     this.config = normalizeConfig(config);
-    if (previous === this.config.entity_prefix) {
+    if (
+      previous.device_id === this.config.device_id &&
+      previous.entity_prefix === this.config.entity_prefix
+    ) {
+      this.refreshEntities();
       this.render();
       return;
     }
@@ -143,26 +147,49 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   private get states() {
-    return this.ha?.states ?? {};
+    return this.entities.states;
   }
 
   set hass(hass: HomeAssistant) {
-    const previous = this.ha;
-    const previousCount = this.entities.ids.length;
+    const previous = this.entities;
+    const sameRegistry =
+      this.config.device_id &&
+      this.ha &&
+      this.ha.entities === hass.entities &&
+      this.ha.devices === hass.devices;
     this.ha = hass;
-    this.refreshEntities();
+    // Unrelated state updates are common. Only re-scan the full entity registry
+    // when its membership changes.
+    if (sameRegistry && previous.ids.every((id) => previous.states[id] === hass.states[id])) return;
+    this.refreshEntities(sameRegistry ? previous.ids : undefined);
     if (this.drag || this.pending || this.root.activeElement?.matches("select,textarea")) return;
     // Preserve the displayed source until a focused field has a draft.
-    if (this.root.activeElement instanceof HTMLInputElement && !this.current?.draft) return;
+    if (this.root.activeElement?.matches("[data-coordinate]") && !this.current?.draft) return;
 
     const { ids } = this.entities;
-    if (previousCount === ids.length && ids.every((id) => previous?.states[id] === hass.states[id]))
+    if (
+      !this.config.device_id &&
+      previous.title === this.entities.title &&
+      previous.ids.length === ids.length &&
+      ids.every((id) => previous.states[id] === this.states[id])
+    )
       return;
     this.render();
   }
 
-  private refreshEntities() {
-    this.entities = discover(this.config.entity_prefix, this.states);
+  private refreshEntities(memberIds?: string[]) {
+    this.entities = discover(this.config, this.ha, memberIds);
+    // An entity rename should replace its old menu entry. Never move a draft to
+    // another entity, even if the replacement has the same zone number.
+    if (this.config.device_id && this.mode === "view" && !this.drafts.size) {
+      const active = this.zones[this.selected]?.entity;
+      this.zones.splice(0, this.zones.length, ...this.entities.slots);
+      this.selected = Math.max(
+        0,
+        this.zones.findIndex((zone) => zone.entity === active),
+      );
+      return;
+    }
     // Keep each selected zone and its draft tied to the same entity as slots appear.
     for (const slot of this.entities.slots) {
       const existing = this.zones.find((zone) => zone.entity === slot.entity);
@@ -224,20 +251,25 @@ export class EverythingPresenceCard extends HTMLElement {
     const radar = radarPlot(
       this.map,
       entities,
-      states,
       zones,
       selected,
       this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
       !!controls?.shapeError,
     );
     let setup = "";
-    if (!config.entity_prefix) setup = "Edit this card to choose a sensor.";
-    else if (!entities.signals.length && !zones.length && !entities.range && !entities.angle)
-      setup = "No matching sensor found. Check the prefix in the card editor.";
+    if (!config.device_id && !config.entity_prefix) setup = "Edit this card to choose a device.";
+    else if (
+      !entities.signals.length &&
+      !entities.targets.length &&
+      !entities.slots.length &&
+      !entities.range &&
+      !entities.angle
+    )
+      setup = "No matching sensor found. Check the device and its enabled entities.";
     this.update(
       "overview",
       `<header>
-      <h2>${icon("radar")}<span>${esc(config.title)}</span></h2>
+      <h2>${icon("radar")}<span>${esc(entities.title)}</span></h2>
       ${this.signalSummary(radar.markers.length)}
     </header>
     ${this.signalsOpen ? this.presencePanel(radar.markers) : ""}
@@ -285,7 +317,7 @@ export class EverythingPresenceCard extends HTMLElement {
     const signals = this.entities.signals.map(({ entity, name }) => {
       const state = this.states[entity];
       const status = state ? (presenceLabels[state.state] ?? "Unknown") : "Not found";
-      const target = markers.find((m) => m.active === entity);
+      const target = markers.find((m) => m.entity === entity);
       return `<div data-presence="${esc(entity)}">
         <button data-more="${esc(entity)}">${esc(name)}
           ${target ? `<small>${esc(target.detail)}</small>` : ""}
@@ -391,6 +423,11 @@ export class EverythingPresenceCard extends HTMLElement {
         if (!enable) return;
         call = settingService(enable, undefined, this.states[enable]);
       }
+      if (
+        this.config.device_id &&
+        this.ha.entities?.[call[2].entity_id]?.device_id !== this.config.device_id
+      )
+        throw new Error("This entity no longer belongs to the selected device.");
       this.pending = true;
       this.error = "";
       this.render();

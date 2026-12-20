@@ -8,10 +8,7 @@ function polygon(friendly_name: string, value: string): EntityState {
   return { state: value, attributes: { friendly_name } };
 }
 
-const config: CardConfig = {
-  title: "Living room",
-  entity_prefix: "living_room",
-};
+const config: CardConfig = { device_id: "living-room" };
 
 const states: HomeAssistant["states"] = {
   "binary_sensor.living_room_occupancy": state("on"),
@@ -30,4 +27,15 @@ const states: HomeAssistant["states"] = {
   "text.living_room_polygon_exclusion_1": polygon("Fan", "1600:1100;2450:1100;2450:2000;1600:2000"),
 };
 
-export const livingRoom = { config, states };
+const devices = {
+  "living-room": {
+    name_by_user: "Living room",
+    name: "Everything Presence Lite",
+    model: "Everything Presence Lite",
+  },
+};
+const entities = Object.fromEntries(
+  Object.keys(states).map((id) => [id, { device_id: "living-room" }]),
+);
+
+export const livingRoom = { config, states, devices, entities };

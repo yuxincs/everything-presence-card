@@ -11,6 +11,7 @@ export interface Signal {
   entity: string;
   state: string;
   detail?: string;
+  measurement?: string;
   sources?: Signal[];
 }
 
@@ -32,14 +33,13 @@ function targetsFor(find: Find, states: States, detail: string | undefined): Tar
       `ld2450_target_${slot}`,
       `tracking_target_${slot}`,
     ];
-    const xId = find(
-      "sensor",
-      stems.map((s) => s + "_x"),
-    );
-    const yId = find(
-      "sensor",
-      stems.map((s) => s + "_y"),
-    );
+    const sensor = (suffix: string) =>
+      find(
+        "sensor",
+        stems.map((s) => `${s}_${suffix}`),
+      );
+    const xId = sensor("x");
+    const yId = sensor("y");
     const active = find(
       "binary_sensor",
       stems.flatMap((s) => [s + "_active", s + "_presence", s + "_present"]),
@@ -54,7 +54,29 @@ function targetsFor(find: Find, states: States, detail: string | undefined): Tar
     let state = "unavailable";
     if (useFlag) state = flag;
     else if (x !== undefined && y !== undefined) state = x === 0 && y === 0 ? "off" : "on";
-    return [{ name: `Target ${slot}`, slot, x, y, entity, state }];
+    const sources: Signal[] = [];
+    // Lower reporting modes can leave old values in the extra sensors.
+    if (state === "on" && !positionsOnly && detail !== "Above + Targets active") {
+      for (const name of ["Distance", "Angle", "Speed"]) {
+        if (name === "Speed" && detail === "Above + Distance and Angle") continue;
+        const id = sensor(name.toLowerCase());
+        if (!id) continue;
+        const source = states[id];
+        const value = name === "Distance" ? metres(source) : reading(source);
+        if (value === undefined || (name === "Distance" && value <= 0)) continue;
+        const unit = name === "Distance" ? "m" : source?.attributes.unit_of_measurement;
+        if (!unit) continue;
+        const measurement = `${Number(value.toFixed(3))}${unit === "°" || unit === "º" ? "" : " "}${unit}`;
+        sources.push({
+          name: `Target ${slot} ${name.toLowerCase()}`,
+          shortName: name,
+          entity: id,
+          state: "measurement",
+          measurement,
+        });
+      }
+    }
+    return [{ name: `Target ${slot}`, slot, x, y, entity, state, sources }];
   });
   if (targets.length) return targets;
   const distance = find("sensor", ["mmwave_target_distance"]);

@@ -112,7 +112,10 @@
           "object_id": "target_1_distance",
           "name": "Target 1 Distance",
           "unit_of_measurement": "mm"
-        }
+        },
+        { "object_id": "target_1_angle", "name": "Target 1 Angle", "unit_of_measurement": "°" },
+        { "object_id": "target_1_speed", "name": "Target 1 Speed", "unit_of_measurement": "m/s" },
+        { "object_id": "target_3_speed", "name": "Target 3 Speed", "unit_of_measurement": "m/s" }
       ]
     }
   }

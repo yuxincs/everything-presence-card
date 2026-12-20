@@ -47,12 +47,12 @@ export const styles = /* css */ `
     line-height: 1.35;
   }
   #signals [data-target] { min-height: 44px; }
-  #signals > * + button, #occupancy-sources button { border-top: 1px solid var(--divider-color); }
-  .occupancy { display: flex; flex-wrap: wrap; }
-  #signals .occupancy button { display: flex; width: auto; }
-  .occupancy [data-more] { min-width: 24px; justify-content: end; }
-  .occupancy [data-action] { flex: 1 0 auto; gap: var(--ha-space-2); }
-  .occupancy [data-action]::after {
+  #signals > * + :is(button, .signal-group), .sources button { border-top: 1px solid var(--divider-color); }
+  .signal-group { display: grid; grid-template-columns: 1fr auto; }
+  #signals .signal-group button { display: flex; width: auto; }
+  .signal-group [data-more] { min-width: 24px; justify-content: end; }
+  .signal-group [data-action] { gap: var(--ha-space-2); }
+  .signal-group [data-action]::after {
     content: "";
     width: 0.4em;
     height: 0.4em;
@@ -60,8 +60,10 @@ export const styles = /* css */ `
     border-width: 0 1.5px 1.5px 0;
     transform: rotate(-45deg);
   }
-  .occupancy [aria-expanded=true]::after { transform: rotate(45deg); }
-  #occupancy-sources { padding-inline-start: var(--ha-space-2); }
+  .signal-group [aria-expanded=true]::after { transform: rotate(45deg); }
+  .sources { padding-inline-start: var(--ha-space-2); }
+  #signals .signal-group:has(small:not(:empty)) button { min-height: 24px; padding-bottom: 0; }
+  .signal-group small { padding-bottom: var(--ha-space-1); }
   #signals small { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
   @container (max-width: 580px) {
     #overview { gap: var(--ha-space-2); }

@@ -52,7 +52,9 @@ The panel to the right shows occupancy, zone detection and target coordinates. E
 
 If a zone is missing, enable its binary sensor on the device page in Home Assistant. For example, look for **Zone 2 Occupancy** on the Lite or **Zone 2 Presence** on the Pro. Each zone follows its own timeout, so it can stay detected after a target moves away.
 
-If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** or a higher detail level to report positions. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
+Expand a target's name to see its distance, angle and speed when available. Tap a reading to open its entity in Home Assistant.
+
+If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** for coordinates or **Above + Speed and Resolution** for all readings. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
 
 The shaded area follows the device’s range setting. The [Pro](https://docs.everythingsmart.io/docs/products/everything-presence-pro/using-everything-presence-pro/home-assistant-entities) uses **Tracking Detection Range**. The [Lite and One](https://docs.everythingsmart.io/docs/products/knowledge-base-articles/technical-entity-reference) use **Max Distance** and **mmWave Max Distance**, respectively. Changing the setting in Home Assistant rescales the map. Saved zones stay visible even when they extend beyond the new range.
 

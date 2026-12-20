@@ -51,15 +51,17 @@ const presenceLabels: Record<string, string> = {
 
 function signalRow({ entity, name, shortName, sources }: Signal): string {
   const label = esc(shortName ?? name);
+  const group = !!sources?.length;
   const reading = `<button data-more="${esc(entity)}" aria-label="${esc(name)}">
-    ${sources?.length ? "" : `<span>${label}</span>`}<span class="state"></span><small></small>
+    ${group ? "" : `<span>${label}</span>`}<span class="state"></span>${group ? "" : "<small></small>"}
   </button>`;
-  if (!sources?.length) return reading;
-  return `<div class="occupancy">
-    <button data-action="sources" aria-controls="occupancy-sources" aria-expanded="false"
-      aria-label="Occupancy details">${label}</button>
-    ${reading}
-  </div><div id="occupancy-sources" hidden>${sources.map(signalRow).join("")}</div>`;
+  if (!group) return reading;
+  const id = `sources-${esc(entity)}`;
+  return `<div class="signal-group">
+    <button data-action="sources" aria-controls="${id}" aria-expanded="false"
+      aria-label="${label} details">${label}</button>
+    ${reading}<small></small>
+  </div><div id="${id}" class="sources" hidden>${sources.map(signalRow).join("")}</div>`;
 }
 
 export class EverythingPresenceCard extends HTMLElement {
@@ -77,7 +79,7 @@ export class EverythingPresenceCard extends HTMLElement {
   private current: ZoneView | undefined;
   private mode: MapMode = "view";
   private coordinatesOpen = false;
-  private sourcesOpen = false;
+  private readonly expanded = new Set<string>();
   private applied = false;
   private drag: { pointer: number; vertex: number } | undefined;
   private exported = "";
@@ -156,7 +158,8 @@ export class EverythingPresenceCard extends HTMLElement {
     this.zones.length = 0;
     this.drafts.clear();
     this.trails.clear();
-    this.showSources(false);
+    this.expanded.clear();
+    this.rendered.delete("signals");
     this.refreshEntities();
     this.selectZone(0);
   }
@@ -329,33 +332,40 @@ export class EverythingPresenceCard extends HTMLElement {
     return `<span class="summary ${on ? "active" : ""}" aria-live="polite">${label}</span>`;
   }
 
-  private showSources(open: boolean) {
-    this.sourcesOpen = open;
-    const panel = this.root.getElementById("occupancy-sources");
-    if (panel) panel.hidden = !open;
-    this.root.querySelector('[data-action="sources"]')?.setAttribute("aria-expanded", String(open));
+  private showSources(button: Element, toggle = false) {
+    const id = button.getAttribute("aria-controls");
+    const panel = id && this.root.getElementById(id);
+    if (!panel) return;
+    if (toggle) {
+      if (this.expanded.has(id)) this.expanded.delete(id);
+      else this.expanded.add(id);
+    }
+    panel.hidden = !this.expanded.has(id);
+    button.setAttribute("aria-expanded", String(!panel.hidden));
   }
 
   private updateSignals(readings: Signal[], targets: ReturnType<typeof radarPlot>["targets"]) {
     // Keep the buttons in place while the sensor streams new coordinates.
     const rows = this.entities.signals.map(signalRow).join("");
-    if (this.update("signals", rows)) this.showSources(this.sourcesOpen);
+    const panel = this.update("signals", rows);
+    panel?.querySelectorAll("[aria-controls]").forEach((button) => this.showSources(button));
     const buttons = this.root.querySelectorAll<HTMLButtonElement>("#signals [data-more]");
     buttons.forEach((button, index) => {
       const signal = readings[index];
       if (!signal) return;
       const { entity, name, state } = signal;
       const target = targets.find((t) => t.entity === entity);
-      const status = presenceLabels[state] ?? "Unknown";
+      const status = signal.measurement ?? presenceLabels[state] ?? "Unknown";
       const detail = state === "on" ? (target?.detail ?? signal.detail ?? "") : "";
-      button.toggleAttribute("data-target", !!target);
-      if (button.dataset.presence !== state) {
+      const row = button.closest(".signal-group") ?? button;
+      row.toggleAttribute("data-target", !!target);
+      if (button.dataset.presence !== state || signal.measurement !== undefined) {
         button.dataset.presence = state;
         button.title = `${name} · ${status}`;
         const label = button.querySelector(".state");
         if (label) label.textContent = status;
       }
-      const coordinates = button.querySelector("small");
+      const coordinates = row.querySelector("small");
       if (coordinates && coordinates.textContent !== detail) coordinates.textContent = detail;
       button.setAttribute("aria-description", detail ? `${status} · ${detail}` : status);
     });
@@ -502,7 +512,7 @@ export class EverythingPresenceCard extends HTMLElement {
     if (!button || button.hasAttribute("disabled")) return;
     const { more, remove, action } = button.dataset;
     if (action === "sources") {
-      this.showSources(!this.sourcesOpen);
+      this.showSources(button, true);
       return;
     }
     if (more) {

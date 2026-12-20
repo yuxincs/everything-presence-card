@@ -657,6 +657,68 @@ test("Pro zones and targets stay visible while occupancy sensors expand and upda
   expect(await ha.calls()).toEqual([]);
 });
 
+test("target details follow live measurements, sensor units and reporting mode", async ({
+  page,
+}) => {
+  const ha = await openPro(page, {
+    target_tracking_detail: "Above + Speed and Resolution",
+    target_1_active: "on",
+    target_1_x: "-1000",
+    target_1_y: "2100",
+    target_1_distance: "2326",
+    target_1_angle: "-25",
+    target_1_speed: "0",
+    target_3_active: "on",
+    target_3_x: "1000",
+    target_3_y: "3500",
+    target_3_speed: "-0.28",
+  });
+  const first = page.getByRole("button", { name: "Target 1 details" });
+  const third = page.getByRole("button", { name: "Target 3 details" });
+  const speed = page.getByRole("button", { name: "Target 1 speed" });
+  const distance = page.getByRole("button", { name: "Target 1 distance" });
+  const angle = page.getByRole("button", { name: "Target 1 angle" });
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await expect(speed).toBeHidden();
+  await first.press("Enter");
+  await expect(distance).toHaveAccessibleDescription("2.326 m");
+  await expect(angle).toHaveAccessibleDescription("-25°");
+  await expect(speed).toHaveAccessibleDescription("0 m/s");
+  await expect(third).toHaveAttribute("aria-expanded", "false");
+  await third.click();
+  await expect(page.getByRole("button", { name: "Target 3 speed" })).toContainText("-0.28 m/s");
+  await speed.focus();
+  await ha.report({
+    "sensor.everything_presence_pro_target_1_speed": {
+      state: "1.5",
+      attributes: { unit_of_measurement: "mph" },
+    },
+    "sensor.everything_presence_pro_target_1_distance": {
+      state: "100",
+      attributes: { unit_of_measurement: "in" },
+    },
+  });
+  await expect(speed).toBeFocused();
+  await expect(speed).toHaveAccessibleDescription("1.5 mph");
+  await expect(distance).toContainText("2.54 m");
+  await speed.click();
+  expect(await ha.moreInfo()).toBe("sensor.everything_presence_pro_target_1_speed");
+  await ha.report(proStates({ target_tracking_detail: "Above + Distance and Angle" }));
+  await expect(speed).toBeHidden();
+  await expect(angle).toBeVisible();
+  await expect(third).toBeHidden();
+  await ha.report(proStates({ target_1_angle: "unknown" }));
+  await expect(angle).toBeHidden();
+  await expect(distance).toBeVisible();
+  await ha.report(proStates({ target_1_active: "off" }));
+  await expect(first).toBeHidden();
+  await expect(distance).toBeHidden();
+  await ha.report(proStates({ target_tracking_detail: "Targets Position" }));
+  await expect(page.getByText("X -1, Y 2.1 m", { exact: true })).toBeVisible();
+  await expect(first).toBeHidden();
+  expect(await ha.calls()).toEqual([]);
+});
+
 test("Pro positions follow the reporting mode and keep their slot numbers", async ({ page }) => {
   const ha = await openPro(page, {
     target_tracking_detail: "Targets Position",

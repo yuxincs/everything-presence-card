@@ -145,7 +145,7 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     .flatMap((entity): Zone[] => {
       const slot = nativePolygonSlot(entity, device_id ? undefined : entity_prefix);
       if (!slot) return [];
-      const fallback = `${slot.type === "exclusion" ? "Exclusion" : "Zone"} ${slot.slot}`;
+      const fallback = `${slot.type === "exclusion" ? "Exclusion Zone" : "Zone"} ${slot.slot}`;
       const label = states[entity]?.attributes.friendly_name?.trim();
       const name =
         !label || /\b(?:zone|exclusion)\s*\d+(?:\s+polygon)?$/i.test(label) ? fallback : label;

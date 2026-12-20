@@ -913,11 +913,28 @@ test("invalid edits are blocked before writing to the selected exclusion", async
     config: liteConfig,
     states: {
       ...lite.detected,
+      [firstSlot]: entityState("unknown"),
       [slot]: entityState("unknown"),
+      "text.everything_presence_lite_polygon_zone_3": entityState("unknown"),
+      "text.everything_presence_lite_polygon_zone_4": entityState("unknown"),
+      "text.everything_presence_lite_polygon_exclusion_2": {
+        state: "unknown",
+        attributes: { friendly_name: "Everything Presence Lite Polygon Exclusion 2" },
+      },
       [exclusion]: entityState("-1000:1000;1000:1000;1000:3000;-1000:3000"),
     },
   });
-  await page.getByRole("combobox", { name: "Zone" }).selectOption({ label: "Exclusion 1" });
+  const zones = page.getByRole("combobox", { name: "Zone" });
+  await expect(zones.locator("option")).toHaveText([
+    "Zone 1",
+    "Zone 2",
+    "Zone 3",
+    "Zone 4",
+    "Exclusion Zone 1",
+    "Exclusion Zone 2",
+  ]);
+  await expect(page.getByRole("img").getByText("Exclusion Zone 1", { exact: true })).toBeVisible();
+  await zones.selectOption({ label: "Exclusion Zone 1" });
   await editCoordinates(page);
   const x = page.getByRole("spinbutton", { name: "Vertex 2 X" });
   const write = page.getByRole("button", { name: "Apply" });

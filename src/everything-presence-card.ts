@@ -229,12 +229,13 @@ export class EverythingPresenceCard extends HTMLElement {
     this.render();
   }
 
-  private edit(points: Point[]) {
+  private edit(points: Point[], clear = false) {
     if (!this.current) return;
     const { zone, draft, state } = this.current;
     // Start from the value displayed when editing began, even if a device
     // update arrived while the input was focused or the pointer was captured.
-    this.drafts.set(zone, { ...(draft ?? { source: state?.state }), points });
+    const source = draft ? draft.source : state?.state;
+    this.drafts.set(zone, clear ? { source, points: [], clear: true } : { source, points });
     this.exported = "";
     this.error = "";
   }
@@ -296,7 +297,7 @@ export class EverythingPresenceCard extends HTMLElement {
     this.update("plot", setup ? `<p class="setup">${esc(setup)}</p>` : radar.svg);
     this.updateSignals(readings, radar.targets);
     const editing = this.mode !== "view" && !this.pending && current?.draft?.awaiting === undefined;
-    const fields = editing && this.coordinatesOpen && current;
+    const fields = editing && this.coordinatesOpen && !current?.draft?.clear && current;
     if (!fields || !this.root.activeElement?.matches("[data-coordinate]")) {
       this.update("fields", fields ? this.zoneFields(fields.points) : "");
     }
@@ -406,26 +407,34 @@ export class EverythingPresenceCard extends HTMLElement {
     </footer>`;
 
     const busy = waiting || this.pending;
+    const applyLabel = draft?.clear ? "Apply deletion" : "Apply";
     return `<footer>
         ${picker}
         ${action("reset", waiting || conflict ? "Reload" : "Cancel", { disabled: this.pending })}
-        ${action("save", busy ? "Applying…" : "Apply", { primary: true, disabled: !canApply || busy })}
+        ${action("save", busy ? "Applying…" : applyLabel, { primary: true, disabled: !canApply || busy })}
       </footer>
       <button class="destination" data-more="${esc(zone.entity)}">${esc(zone.entity)}</button>`;
   }
 
-  private editTools({ points }: ZoneView, controls: ReturnType<typeof zoneControls>) {
+  private editTools(
+    { points, reported, draft, zone }: ZoneView,
+    controls: ReturnType<typeof zoneControls>,
+  ) {
     const drawing = this.mode === "draw";
     const { enable, error } = controls;
     const needPoints = drawing && points.length < 3;
     const guidance = ["Tap the map to add points", "Add 2 more points", "Add 1 more point"][
       points.length
     ];
-    return `<div class="tools">
+    const tools = draft?.clear
+      ? `<p role="status">Delete ${esc(zone.name)} from the device?</p>`
+      : `<div class="tools">
       ${action("draw", drawing ? "Finish drawing" : "Redraw", { disabled: needPoints })}
       ${drawing ? iconButton("undo", "Undo point", `data-action="undo" ${points.length ? "" : "disabled"}`) : ""}
       ${action("coordinates", "Coordinates", { expanded: this.coordinatesOpen })}
-    </div>
+      ${!drawing && reported.length ? action("clear", "Delete zone") : ""}
+    </div>`;
+    return `${tools}
     ${needPoints ? `<p class="guidance" role="status">${guidance}</p>` : ""}
     ${
       enable
@@ -552,8 +561,19 @@ export class EverythingPresenceCard extends HTMLElement {
       case "undo":
         this.edit(points.slice(0, -1));
         break;
+      case "clear":
+        if (!this.current.reported.length || this.current.loadError) return;
+        if (draft && !window.confirm("Discard your edits and mark this zone for deletion?")) return;
+        this.coordinatesOpen = false;
+        this.edit([], true);
+        break;
       case "reset":
-        if (draft && !window.confirm("Discard this draft and reload the reported polygon?")) return;
+        if (
+          draft &&
+          !draft.clear &&
+          !window.confirm("Discard this draft and reload the reported polygon?")
+        )
+          return;
         this.drafts.delete(zone);
         this.selectZone(this.selected);
         return;

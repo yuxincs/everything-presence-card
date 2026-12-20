@@ -1105,6 +1105,62 @@ test("draw a polygon in an empty slot and wait for the device to confirm the wri
   await expect(page.getByRole("button", { name: "Edit zone" })).toBeVisible();
 });
 
+test("deleting a saved entry needs explicit approval and a matching empty readback", async ({
+  page,
+}) => {
+  const door = "-1000:2000;1000:2000;1000:3000;-1000:3000";
+  const ha = await openPro(page, { polygon_entry_1: door, polygon_entry_2: "unknown" });
+  const edit = page.getByRole("button", { name: "Edit zone" });
+  const remove = page.getByRole("button", { name: "Delete zone" });
+  const write = page.getByRole("button", { name: "Apply deletion" });
+  await edit.click();
+  await remove.click();
+  await expect(page.getByRole("status")).toContainText("Delete Entry 1");
+  await expect(page.getByRole("button", { name: "Coordinates" })).toBeHidden();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".zone-name")).toHaveText("Entry 1");
+  await edit.click();
+  await remove.click();
+  expect(await ha.calls()).toEqual([]);
+  await write.click();
+  expect(await ha.calls()).toEqual([
+    ["text", "set_value", { entity_id: "text.everything_presence_pro_polygon_entry_1", value: "" }],
+  ]);
+  await ha.report(proStates({ polygon_entry_2: "" }));
+  await expect(page.getByText("Applying…")).toBeVisible();
+  await ha.report(proStates({ polygon_entry_1: "" }));
+  await expect(page.getByRole("status")).toHaveText("Applied");
+  await expect(page.locator(".zone-name")).toHaveCount(0);
+  await page.getByRole("button", { name: "Draw zone" }).click();
+  await expect(remove).toBeHidden();
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+});
+
+test("an unfinished redraw cannot delete a zone and a stale deletion cannot overwrite it", async ({
+  page,
+}) => {
+  const ha = await openDashboard(page, {
+    config: liteConfig,
+    states: { [slot]: entityState("0:1000;1000:1000;0:3000") },
+  });
+  const edit = page.getByRole("button", { name: "Edit zone" });
+  await edit.click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Redraw" }).click();
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await edit.click();
+  await page.getByRole("button", { name: "Delete zone" }).click();
+  await ha.report({ [slot]: entityState("0:1000;3000:1000;0:3000") });
+  await expect(page.getByRole("alert")).toContainText("changed before deletion");
+  await expect(page.getByRole("button", { name: "Apply deletion" })).toBeDisabled();
+  await page.getByRole("button", { name: "Reload" }).click();
+  await editCoordinates(page);
+  await expect(page.getByRole("spinbutton", { name: "Vertex 2 X" })).toHaveValue("3");
+  expect(await ha.calls()).toEqual([]);
+});
+
 test("a concurrent device edit blocks overwriting and allows export before reload", async ({
   page,
 }) => {

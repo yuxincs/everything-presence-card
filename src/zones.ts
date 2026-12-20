@@ -7,6 +7,7 @@ import type { Bounds, Point, ServiceCall, States, Zone } from "./types.ts";
 export interface Draft {
   points: Point[];
   source: string | undefined;
+  clear?: true;
   awaiting?: string;
 }
 
@@ -53,12 +54,14 @@ function planWrite(view: ZoneView, shapeError: string | null, modeOff: boolean):
   if (loadError) return { error: loadError };
   if (draft && draft.source !== state?.state)
     return {
-      error: "This zone changed while you were editing. Export your draft or reload the zone.",
+      error: draft.clear
+        ? "This zone changed before deletion. Reload the zone."
+        : "This zone changed while you were editing. Export your draft or reload the zone.",
     };
   if (shapeError) return !draft && !points.length ? {} : { error: shapeError };
   if (!draft || draft.awaiting !== undefined || modeOff) return {};
   try {
-    const value = encodePolygon(points, "native");
+    const value = draft.clear && !points.length ? "" : encodePolygon(points, "native");
     const call = settingService(zone.entity, value, state, { initializeText: true });
     return { write: { call, value } };
   } catch (error) {
@@ -73,6 +76,8 @@ export function zoneControls(
   states: States,
 ) {
   const enable = mode && states[mode]?.state !== "on" ? mode : undefined;
-  const shapeError = validatePolygon(view.points, bounds, NATIVE_LIMIT);
+  // The firmware clears a slot with empty text. An unfinished redraw must never clear it.
+  const clearing = view.draft?.clear && !view.points.length && view.reported.length > 0;
+  const shapeError = clearing ? null : validatePolygon(view.points, bounds, NATIVE_LIMIT);
   return { enable, shapeError, ...planWrite(view, shapeError, !!enable) };
 }

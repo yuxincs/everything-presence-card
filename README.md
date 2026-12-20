@@ -69,6 +69,8 @@ If the setting is unavailable, the card checks for a matching read-only range se
 3. Check the destination entity below the controls. If needed, **Enable polygon mode** switches the sensor from rectangular to polygon zones.
 4. Choose **Apply**. The dot beside the zone name clears and **Applied** appears when Home Assistant reports the saved coordinates.
 
+To clear a saved zone, choose **Edit zone → Delete zone**. Check the selected slot and choose **Apply deletion** or **Cancel**. An unfinished drawing cannot clear a saved zone.
+
 Open **Coordinates** to enter exact values in metres. The device accepts up to 20 vertices per zone. If the device changes while you edit, the card blocks the write. Choose **Export points** to copy your draft before using **Reload** to read the new device state.
 
 ## Development

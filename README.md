@@ -48,7 +48,9 @@ The Lite and Pro show up to three numbered targets on the radar. The One reports
 
 The radar labels zones on a one-metre grid. You can draw exclusion zones beyond the edge of the shaded radar sector. Stripes show the full exclusion area.
 
-All available presence signals and target coordinates appear to the right. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
+The panel to the right shows occupancy, detection in **Zone 1** through **Zone 4**, and target coordinates. Tap a row to open its Home Assistant entity. On narrow cards, filled dots mean detected and hollow dots mean clear.
+
+If a zone is missing, enable its binary sensor on the device page in Home Assistant. For example, look for **Zone 2 Occupancy** on the Lite or **Zone 2 Presence** on the Pro. Each zone follows its own timeout, so it can stay detected after a target moves away.
 
 If the Pro detects presence but shows no dots, check **Target Tracking Detail**. Choose **Targets Position** or a higher detail level to report positions. When tracking is disabled, tap **Target tracking** in the signal list to open the setting. The card uses **Target Active** when reported and falls back to X/Y in position-only modes or when the flag is unavailable. Empty slots report (0, 0).
 

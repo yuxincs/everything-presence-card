@@ -1,4 +1,4 @@
-import { deviceName } from "./devices.ts";
+import { auxiliaryZone, deviceName } from "./devices.ts";
 import { nativePolygonSlot } from "./geometry.ts";
 import { metres } from "./home-assistant.ts";
 import type { CardConfig, HomeAssistant, States, Zone } from "./types.ts";
@@ -76,6 +76,13 @@ const signalGroups: [string, string, string[]][] = [
   ["PIR motion", "PIR", ["motion", "pir"]],
 ];
 
+const zoneSensors = [1, 2, 3, 4].map((slot) => ({
+  name: `Zone ${slot}`,
+  suffixes: [`zone_${slot}`, `zone${slot}`, `ld2450_zone${slot}`, `tracking_zone_${slot}`].flatMap(
+    (stem) => [`${stem}_presence`, `${stem}_occupancy`],
+  ),
+}));
+
 const trackingRanges = ["tracking_detection_range", "tracking_max_distance", "ld2450_max_distance"];
 const maxDistances = [
   "max_distance",
@@ -128,7 +135,8 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
         (id) =>
           id.startsWith(domain + ".") &&
           (id === domain + "." + suffix || id.endsWith("_" + suffix)) &&
-          !/(?:^|[._])(?:zone|exclusion)_?\d+_occupancy$/.test(id),
+          !auxiliaryZone.test(id) &&
+          (suffix !== "occupancy" || !/(?:^|[._])zone_?\d+_occupancy$/.test(id)),
       );
       if (id) return id;
     }
@@ -163,6 +171,11 @@ export function discover(config: CardConfig, hass?: HomeAssistant, memberIds?: s
     const entity = find("binary_sensor", suffixes);
     if (entity)
       signals.push({ name, shortName, entity, state: states[entity]?.state ?? "unavailable" });
+  }
+  // Use the sensor's own presence timer, even when no target coordinates are available.
+  for (const { name, suffixes } of zoneSensors) {
+    const entity = find("binary_sensor", suffixes);
+    if (entity) signals.push({ name, entity, state: states[entity]?.state ?? "unavailable" });
   }
   if (detailId && detail === "None") {
     signals.push({ name: "Target tracking", entity: detailId, state: "disabled" });

@@ -25,6 +25,9 @@ function isPresenceDevice(device: DeviceEntry) {
   );
 }
 
+// Entry and exclusion readings can end in the same suffix as a detection zone.
+export const auxiliaryZone = /(?:^|[._])(?:entry|exclusion)(?:_zone)?_?\d+_(?:presence|occupancy)$/;
+
 // Find the device behind an existing prefix, or group readings if HA has no registry.
 const sources = [
   /^binary_sensor\.([a-z0-9_]+)_(?:mmwave(?:_presence)?|static_presence|tracking_presence|target_presence)$/,
@@ -32,11 +35,12 @@ const sources = [
   /^sensor\.([a-z0-9_]+)_mmwave_target_distance$/,
   /^sensor\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_target_|target_?)[1-3]_[xy]$/,
   polygonEntityPattern,
+  /^binary_sensor\.([a-z0-9_]+?)_(?:(?:ld2450|tracking)_)?zone_?[1-4]_(?:presence|occupancy)$/,
   /^binary_sensor\.([a-z0-9_]+)_occupancy$/,
 ];
 
 function sourcePrefix(id: string) {
-  if (/(?:zone|exclusion)_?\d+_occupancy$/.test(id)) return undefined;
+  if (auxiliaryZone.test(id)) return undefined;
   for (const pattern of sources) {
     const prefix = pattern.exec(id)?.[1];
     if (prefix) return prefix;

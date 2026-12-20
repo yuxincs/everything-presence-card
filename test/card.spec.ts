@@ -265,10 +265,15 @@ test("a renamed reading still belongs to its device and a reassigned zone cannot
     [active]: entityState("on"),
     [polygon]: entityState("0:1000;1000:1000;0:3000"),
     "binary_sensor.room_zone_1_occupancy": entityState("off"),
+    "binary_sensor.room_exclusion_zone_2_occupancy": entityState("on"),
+    "binary_sensor.room_entry_zone_3_presence": entityState("on"),
+    "binary_sensor.corner": entityState("on"),
   };
   const entities = {
     ...ownedBy("chosen", states),
     [x]: { device_id: "chosen", name: "Target 1 X" },
+    "binary_sensor.corner": { device_id: "chosen", name: "Zone 4 Presence" },
+    "binary_sensor.room_zone_2_presence": { device_id: "other" },
     "sensor.room_target_1_x": { device_id: "other" },
     "switch.room_polygon_mode": { device_id: "other" },
   };
@@ -281,12 +286,19 @@ test("a renamed reading still belongs to its device and a reassigned zone cannot
     entities,
     states: {
       ...states,
+      "binary_sensor.room_zone_2_presence": entityState("on"),
       "sensor.room_target_1_x": { state: "999", attributes: { unit_of_measurement: "mm" } },
       "switch.room_polygon_mode": entityState("off"),
     },
   });
   await expect(page.getByRole("img")).toHaveAccessibleDescription("Target 1: X 1, Y 2.5 m");
   await expect(page.getByRole("button", { name: "Overall occupancy" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Zone [1-4]$/ })).toHaveCount(2);
+  await page.getByRole("button", { name: "Zone 4", exact: true }).click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.corner");
+  await expect(
+    page.getByRole("button", { name: "Zone 1", exact: true }),
+  ).toHaveAccessibleDescription("Clear");
   await editCoordinates(page);
   await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
   const apply = page.getByRole("button", { name: "Apply" });
@@ -396,6 +408,61 @@ test("only the chosen sensor's zones can be edited when two names share a prefix
   await expect(page.getByText("Applying…")).toBeVisible();
   await ha.report({ [officeZone]: entityState("0:1000;2000:1000;0:3000") });
   await expect(page.getByRole("status")).toHaveText("Applied");
+});
+
+test("Pro zone readings follow their own sensors even with target tracking disabled", async ({
+  page,
+}) => {
+  const ha = await openPro(page, {
+    target_tracking_detail: "None",
+    zone_1_presence: "off",
+    zone_2_presence: "on",
+    zone_3_presence: "unknown",
+    zone_4_presence: "unavailable",
+  });
+  const zones = page.getByRole("button", { name: /^Zone [1-4]$/ });
+  await expect(zones).toHaveCount(4);
+  for (const [index, status] of ["Clear", "Detected", "Unknown", "Unavailable"].entries()) {
+    await expect(zones.nth(index)).toHaveAccessibleName(`Zone ${index + 1}`);
+    await expect(zones.nth(index)).toHaveAccessibleDescription(status);
+  }
+  await ha.report(proStates({ zone_2_presence: "off", zone_4_presence: "on" }));
+  await expect(zones.nth(1)).toHaveAccessibleDescription("Clear");
+  await expect(zones.nth(3)).toHaveAccessibleDescription("Detected");
+  await zones.nth(3).click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_pro_zone_4_presence");
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("a Lite prefix keeps sparse zone occupancy separate from overall occupancy", async ({
+  page,
+}) => {
+  const ha = await openDashboard(page, {
+    edit: true,
+    config: liteConfig,
+    states: {
+      "binary_sensor.everything_presence_lite_zone_3_occupancy": entityState("on"),
+      "binary_sensor.everything_presence_lite_zone_1_occupancy": entityState("off"),
+      "binary_sensor.everything_presence_lite_exclusion_zone_2_occupancy": entityState("on"),
+      "text.everything_presence_lite_polygon_zone_4": entityState("unknown"),
+    },
+  });
+  await expect(page.getByLabel("Device").locator("option")).toHaveText([
+    "Select a device",
+    "Everything Presence Lite",
+  ]);
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByRole("button")).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "Zone 3" })).toHaveAccessibleDescription(
+    "Detected",
+  );
+  await ha.report({ "binary_sensor.everything_presence_lite_occupancy": entityState("off") });
+  await expect(
+    panel.getByRole("button", { name: "Overall occupancy" }),
+  ).toHaveAccessibleDescription("Clear");
+  await panel.getByRole("button", { name: "Zone 1" }).click();
+  expect(await ha.moreInfo()).toBe("binary_sensor.everything_presence_lite_zone_1_occupancy");
+  expect(await ha.calls()).toEqual([]);
 });
 
 test("all Pro signals stay beside the radar and open their entities", async ({ page }) => {

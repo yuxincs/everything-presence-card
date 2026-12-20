@@ -13,6 +13,10 @@
         { "object_id": "mmwave_presence", "name": "mmWave Presence" },
         { "object_id": "static_presence", "name": "Static Presence" },
         { "object_id": "tracking_presence", "name": "Tracking Presence" },
+        { "object_id": "zone_1_presence", "name": "Zone 1 Presence" },
+        { "object_id": "zone_2_presence", "name": "Zone 2 Presence" },
+        { "object_id": "zone_3_presence", "name": "Zone 3 Presence" },
+        { "object_id": "zone_4_presence", "name": "Zone 4 Presence" },
         { "object_id": "motion", "name": "Motion" }
       ],
       "select": [

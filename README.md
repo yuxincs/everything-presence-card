@@ -1,6 +1,10 @@
 # <img src="src/icon.svg" width="36" height="36" alt="" align="absmiddle" /> Everything Presence Card
 
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/yuxincs/everything-presence-card)](https://github.com/yuxincs/everything-presence-card/releases/latest)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5)](#install)
+[![Downloads](https://img.shields.io/github/downloads/yuxincs/everything-presence-card/everything-presence-card.js?displayAssetName=false)](https://github.com/yuxincs/everything-presence-card/releases)
+[![License](https://img.shields.io/github/license/yuxincs/everything-presence-card)](LICENSE)
 
 <p align="center">
   <img src="https://yuxincs.github.io/everything-presence-card/preview.png" width="640" alt="Living room radar with two target trails, four detection zones, two striped exclusion zones and a doorway" />

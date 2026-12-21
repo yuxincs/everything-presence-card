@@ -65,5 +65,3 @@ jobs:
           repository: ${{ github.repository }}
           category: plugin
           comment: "false"
-          # These catalog fields live in GitHub repository settings.
-          ignore: "description topics"

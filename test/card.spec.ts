@@ -453,7 +453,12 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
     disabled: { name: "Old", model: "Everything Presence Pro", disabled_by: "user" },
   };
   const ha = await openDashboard(page, {
-    states: { ...one.signals, ...lite.detected, "binary_sensor.hall_occupancy": entityState("on") },
+    states: {
+      ...one.signals,
+      ...lite.detected,
+      "binary_sensor.hall_occupancy": entityState("on"),
+      "binary_sensor._occupancy": entityState("on"),
+    },
     entities: {
       ...ownedBy("lite", lite.detected),
       ...ownedBy("one", one.signals),
@@ -477,6 +482,7 @@ test("the device menu follows Home Assistant names and preserves the chosen ID",
   ]);
   await expect(setup).toBeVisible();
   await expect(icon).toBeVisible();
+  await expect(page.getByRole("button", { name: "Signals", exact: true })).toHaveCount(0);
   await device.selectOption({ label: "Kitchen" });
   await expect(icon).toBeHidden();
   await expect(page.getByRole("heading")).toHaveText("Kitchen");

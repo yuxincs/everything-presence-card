@@ -146,11 +146,12 @@ function matchDevice(config: CardConfig, hass: HomeAssistant | undefined, member
   const states = hass?.states ?? {};
   const title = config.title || deviceName(device_id ? hass?.devices?.[device_id] : undefined);
   const ids = members.filter((id) => states[id]);
+  const present = new Set(ids);
   const slots = zoneSlots(ids, states, device_id ? undefined : entity_prefix);
   const lookup: Find = device_id
     ? registryLookup(ids, hass?.entities)
     : (domain, suffixes) =>
-        suffixes.map((s) => `${domain}.${entity_prefix}_${s}`).find((id) => states[id]);
+        suffixes.map((s) => `${domain}.${entity_prefix}_${s}`).find((id) => present.has(id));
   // Only changes to the matched inputs affect what the card displays or can write.
   const watched = new Set(slots.map((zone) => zone.entity));
   const find: Find = (domain, suffixes) => {
@@ -211,7 +212,7 @@ function matchDevice(config: CardConfig, hass: HomeAssistant | undefined, member
   ]);
   return {
     members,
-    present: new Set(ids),
+    present,
     watched: [...watched],
     title,
     slots,

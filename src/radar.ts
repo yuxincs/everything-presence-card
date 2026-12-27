@@ -1,4 +1,4 @@
-import type { Entities } from "./discovery.ts";
+import type { Entities } from "./readings.ts";
 import { esc, updateHTML, updateText } from "./dom.ts";
 import {
   MAP_PADDING,
@@ -14,7 +14,7 @@ import {
 } from "./geometry.ts";
 import { metres, reading, unitScale } from "./home-assistant.ts";
 import type { TargetTrails } from "./trails.ts";
-import type { Bounds, EntityState, Point, PointSelection, Radar, States } from "./types.ts";
+import type { Bounds, EntityState, Point, PointSelection, Radar } from "./types.ts";
 import type { Draft, ZoneView } from "./zones.ts";
 
 type Projection = ReturnType<typeof mapProjection>;
@@ -28,8 +28,7 @@ function maximumMetres(state: EntityState | undefined) {
 }
 
 export function radarMap(
-  { tracking, angle, ranges }: Entities,
-  states: States,
+  { device: { tracking, angle, ranges }, states }: Entities,
   zones: ZoneView[] = [],
 ) {
   const installation = angle ? states[angle] : undefined;

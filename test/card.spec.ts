@@ -597,6 +597,41 @@ test("a renamed reading still belongs to its device and a reassigned zone cannot
   expect(await ha.calls()).toEqual([]);
 });
 
+test("a late coordinate takes precedence over a renamed sensor and zone names stay live", async ({
+  page,
+}) => {
+  const fallback = "sensor.window_position";
+  const x = "sensor.room_target_1_x";
+  const y = "sensor.room_target_1_y";
+  const zone = "text.room_polygon_zone_1";
+  const metres = (value: string) => ({ state: value, attributes: { unit_of_measurement: "m" } });
+  const polygon = (friendly_name: string) => ({
+    state: "0:1000;1000:1000;0:3000",
+    attributes: { friendly_name },
+  });
+  const ha = await openDashboard(page, {
+    config: { device_id: "room" },
+    entities: {
+      [x]: { device_id: "room" },
+      [y]: { device_id: "room" },
+      [zone]: { device_id: "room" },
+      [fallback]: { device_id: "room", name: "Target 1 X" },
+    },
+    states: { [fallback]: metres("1"), [y]: metres("2"), [zone]: polygon("Desk") },
+  });
+  const radar = page.getByRole("img");
+  await expect(radar).toHaveAccessibleDescription("Target 1: X 1, Y 2 m");
+  await expect(radar.getByText("Desk", { exact: true })).toBeVisible();
+  await ha.report({ [x]: metres("3") });
+  await expect(radar).toHaveAccessibleDescription("Target 1: X 3, Y 2 m");
+  await ha.report({ [fallback]: metres("4"), [zone]: polygon("Table") });
+  await expect(radar.getByText("Table", { exact: true })).toBeVisible();
+  await expect(radar).toHaveAccessibleDescription("Target 1: X 3, Y 2 m");
+  await showSignals(page);
+  await page.getByRole("button", { name: "Target 1" }).click();
+  expect(await ha.moreInfo()).toBe(x);
+});
+
 test("a saved device picks up late readings and follows renamed zone entities", async ({
   page,
 }) => {

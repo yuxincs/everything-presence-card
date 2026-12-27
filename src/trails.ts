@@ -1,4 +1,4 @@
-import type { Entities } from "./discovery.ts";
+import type { Entities } from "./readings.ts";
 import type { mapProjection } from "./geometry.ts";
 
 const FADE_MS = 5_000;

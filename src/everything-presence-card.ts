@@ -706,13 +706,12 @@ export class EverythingPresenceCard extends HTMLElement {
   private handleInput({ target }: Event) {
     if (this.pending) return;
     if (!(target instanceof HTMLElement) || !target.dataset.coordinate || !this.current) return;
-    const [index, axis] = target.dataset.coordinate.split(",").map(Number);
-    const points = structuredClone(this.current.points);
-    const vertex = index === undefined ? undefined : points[index];
+    const [index = -1, axis] = target.dataset.coordinate.split(",").map(Number);
+    const { points } = this.current;
+    const vertex = points[index];
     const value = coordinateValue(target);
     if (vertex && (axis === 0 || axis === 1) && Number.isFinite(value)) {
-      vertex[axis] = value;
-      this.edit(points);
+      this.edit(points.with(index, axis === 0 ? [value, vertex[1]] : [vertex[0], value]));
     }
     this.render();
   }
@@ -723,12 +722,12 @@ export class EverythingPresenceCard extends HTMLElement {
     this.drag = undefined;
     // A cancelled gesture must restore the original SVG, including the handles.
     invalidate(this.plot);
-    if (event.type === "pointerup") drag.move(event);
-    if (event.type === "pointerup" && drag.points) {
-      this.edit(drag.points);
-      if (this.mode === "rectangle" && drag.points.length === 4) this.mode = "edit";
-    } else if (event.type === "pointerup") {
-      this.selection = drag.selection;
+    if (event.type === "pointerup") {
+      drag.move(event);
+      if (drag.points) {
+        this.edit(drag.points);
+        if (this.mode === "rectangle" && drag.points.length === 4) this.mode = "edit";
+      } else this.selection = drag.selection;
     }
     this.render();
   }

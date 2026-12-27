@@ -34,14 +34,13 @@ export function beginGesture(
   const step = snap ? SNAP_STEP : 0.01;
   const clamp = (n: number, min: number, max: number) =>
     Number(Math.max(min, Math.min(max, Math.round(n / step) * step)).toFixed(2));
-  const point = (e: PointerEvent): Point => {
-    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
-    return [
-      clamp(bounds.x_min + (x - MAP_PADDING) / projection.scale, bounds.x_min, bounds.x_max),
-      clamp(bounds.y_max - (y - MAP_PADDING) / projection.scale, bounds.y_min, bounds.y_max),
-    ];
-  };
-  const start = point(event);
+  const project = (e: PointerEvent) => new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
+  const toMetres = ({ x, y }: DOMPoint): Point => [
+    clamp(bounds.x_min + (x - MAP_PADDING) / projection.scale, bounds.x_min, bounds.x_max),
+    clamp(bounds.y_max - (y - MAP_PADDING) / projection.scale, bounds.y_min, bounds.y_max),
+  ];
+  const hit = project(event);
+  const start = toMetres(hit);
   const handle = target.closest<SVGGElement>(".handle")?.dataset;
   let tap: Point[] | undefined;
   let pick: PointSelection | undefined;
@@ -57,7 +56,6 @@ export function beginGesture(
   } else if (handle?.vertex !== undefined) {
     // Neighbouring touch areas can overlap on short edges. Pick the closest
     // corner before applying grid snapping to the drag destination.
-    const hit = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
     const distances = points.map(([x, y]) =>
       Math.hypot(projection.sx(x) - hit.x, projection.sy(y) - hit.y),
     );
@@ -81,7 +79,7 @@ export function beginGesture(
   event.preventDefault();
   const shape = svg.querySelector("[data-selected-zone]");
   const corners = svg.querySelector("[data-handles]");
-  let moved = false;
+  let last: Point | undefined;
   return {
     pointer: event.pointerId,
     points: tap,
@@ -89,9 +87,11 @@ export function beginGesture(
     move(e) {
       if (this.pointer !== e.pointerId) return;
       // A tap on a touch screen often includes a few pixels of motion.
-      if (!moved && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 4) return;
-      moved = true;
-      this.points = drag(point(e));
+      if (!last && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 4) return;
+      const end = toMetres(project(e));
+      if (last?.[0] === end[0] && last[1] === end[1]) return;
+      last = end;
+      this.points = drag(end);
       if (e.type === "pointerup") return;
       // Keep the captured SVG in place. Only the draft changes under the pointer.
       shape?.setAttribute("points", vertices(this.points, projection));

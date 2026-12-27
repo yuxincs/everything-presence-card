@@ -127,7 +127,8 @@ function readDevice(device: Device, states: States) {
   for (const target of targets) {
     if (!signals.some((s) => s.entity === target.entity)) signals.push(target);
   }
-  return { device, states, occupiedZones, targets, occupancy, signals, zoneSignals };
+  const groups = [signals, zoneSignals].filter((group) => group.length);
+  return { device, states, occupiedZones, targets, occupied: occupancy?.state === "on", groups };
 }
 
 // Keep draft writes scoped to the selected device, even after an entity moves.

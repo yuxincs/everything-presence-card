@@ -92,6 +92,7 @@ test("the One shows separate occupancy, mmWave and PIR readings and the configur
   await page.getByRole("button", { name: "Overall occupancy" }).click();
   expect(await ha.moreInfo()).toBe(oneEntity);
   await details.press("Space");
+  await expect(details).toBeFocused();
   await expect(motion).toBeHidden();
   await ha.report({ "binary_sensor.everything_presence_one_pir": entityState("on") });
   await expect(details).toHaveAttribute("aria-expanded", "false");

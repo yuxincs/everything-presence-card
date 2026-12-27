@@ -1,5 +1,5 @@
 import { normalizeConfig } from "./config.ts";
-import { readEntities, type Entities, type Signal } from "./readings.ts";
+import { readEntities, type Entities } from "./readings.ts";
 import {
   action,
   coordinateValue,
@@ -9,13 +9,13 @@ import {
   iconButton,
   invalidate,
   updateHTML,
-  updateText,
 } from "./dom.ts";
 import { EverythingPresenceCardEditor } from "./editor.ts";
 import { midpoint, NATIVE_LIMIT } from "./geometry.ts";
 import { available, settingService } from "./home-assistant.ts";
 import icon from "./icon.svg" with { type: "text" };
 import { radarMap, radarPlot, type MapMode } from "./radar.ts";
+import { detailId, renderSignals, signalSummary } from "./signals.ts";
 import { styles } from "./styles.ts";
 import { TargetTrails } from "./trails.ts";
 import type {
@@ -57,37 +57,6 @@ declare global {
   interface Window {
     customCards?: { type: string; name: string; description?: string; preview?: boolean }[];
   }
-}
-
-const presenceLabels: Record<string, string> = {
-  on: "Detected",
-  off: "Clear",
-  unknown: "Unknown",
-  unavailable: "Unavailable",
-  disabled: "Disabled",
-};
-
-// A target can switch between an active sensor and its X/Y sensors.
-function detailId(signal: Signal) {
-  return "slot" in signal && typeof signal.slot === "number"
-    ? `target-${signal.slot}`
-    : "occupancy";
-}
-
-function signalRow(signal: Signal): string {
-  const { entity, name, shortName, sources } = signal;
-  const label = esc(shortName ?? name);
-  const group = !!sources?.length;
-  const reading = `<button data-more="${esc(entity)}" aria-label="${esc(name)}">
-    ${group ? "" : `<span>${label}</span>`}<span class="state"></span>${group ? "" : "<small></small>"}
-  </button>`;
-  if (!group) return reading;
-  const id = detailId(signal);
-  return `<div class="signal-group">
-    <button data-action="sources" aria-controls="${id}" aria-expanded="false"
-      aria-label="${label} details">${label}</button>
-    ${reading}<small></small>
-  </div><div id="${id}" class="sources" hidden>${sources.map(signalRow).join("")}</div>`;
 }
 
 export class EverythingPresenceCard extends HTMLElement {
@@ -314,15 +283,12 @@ export class EverythingPresenceCard extends HTMLElement {
     this.current = current;
     const controls =
       this.zonesOpen && current && zoneControls(current, this.map.bounds, device.mode, states);
-    const readings = [...entities.signals, ...entities.zoneSignals].flatMap((s) =>
-      s.sources ? [s, ...s.sources] : [s],
-    );
-    const showSignals = this.signalsOpen && !this.zonesOpen && readings.length > 0;
+    const hasSignals = entities.groups.length > 0;
     const needsDevice = !config.device_id && !config.entity_prefix;
     let setup = "";
     if (needsDevice) setup = "Edit this card to choose a device.";
     else if (
-      !readings.length &&
+      !hasSignals &&
       !entities.targets.length &&
       !device.slots.length &&
       !device.ranges.length &&
@@ -340,10 +306,11 @@ export class EverythingPresenceCard extends HTMLElement {
     });
     this.update(
       "header",
-      `${needsDevice ? icon : ""}<h2>${esc(device.title)}</h2>${this.signalSummary(readings, radar.count)}`,
+      `${needsDevice ? icon : ""}<h2>${esc(device.title)}</h2>${signalSummary(entities, radar.count, this.zonesOpen, this.signalsOpen)}`,
     );
-    this.root.getElementById("signals")!.toggleAttribute("hidden", !showSignals);
-    if (showSignals) this.updateSignals(readings, radar.targets);
+    const panel = this.root.getElementById("signals")!;
+    panel.toggleAttribute("hidden", !hasSignals || this.zonesOpen || !this.signalsOpen);
+    if (!panel.hidden) renderSignals(panel, entities.groups, radar.targets, this.expanded);
     const editing = mode !== "view";
     const fields = editing && this.coordinatesOpen && !current?.draft?.clear && current;
     if (!fields || !this.root.activeElement?.matches("[data-coordinate]")) {
@@ -367,7 +334,7 @@ export class EverythingPresenceCard extends HTMLElement {
             current,
             !!controls.write && !incomplete && this.selection?.kind !== "edge",
           )
-        : this.overviewActions(readings.length > 0, !!current),
+        : this.overviewActions(hasSignals, !!current),
     );
     const select = actions?.querySelector("select");
     if (select && customElements.get("ha-select")) this.useHomeAssistantPicker(select);
@@ -391,7 +358,6 @@ export class EverythingPresenceCard extends HTMLElement {
   private async restorePanels() {
     const revision = ++this.panelRevision;
     this.expanded.clear();
-    invalidate(this.root.getElementById("signals")!);
     const key = this.panelKey;
     if (!key || !this.ha?.callWS) return;
     let data: unknown;
@@ -432,21 +398,6 @@ export class EverythingPresenceCard extends HTMLElement {
     }
   }
 
-  private signalSummary(readings: Signal[], count: number) {
-    const values = readings.map(({ state }) => state);
-    if (!values.length && !count) return "";
-    const on = count > 0 || values.includes("on");
-    let label = values.includes("off") ? "Clear" : "Unavailable";
-    const occupied = this.entities.occupancy?.state === "on";
-    if (on) label = occupied ? "Occupied" : "Detected";
-    if (count)
-      label = `${occupied ? "Occupied · " : ""}${count} ${count === 1 ? "target" : "targets"}`;
-    const summary = `class="summary ${on ? "active" : ""}" aria-live="polite"`;
-    return this.zonesOpen
-      ? `<span ${summary}>${label}</span>`
-      : `<button ${summary} data-action="signals" aria-controls="signals" aria-expanded="${this.signalsOpen}">${label}</button>`;
-  }
-
   private overviewActions(hasSignals: boolean, hasZones: boolean) {
     if (!hasSignals && !hasZones) return "";
     const signals = `<button data-action="signals" aria-expanded="${this.signalsOpen}" aria-controls="signals">
@@ -458,45 +409,6 @@ export class EverythingPresenceCard extends HTMLElement {
       Edit zones
     </button>`;
     return `<footer class="overview">${hasSignals ? signals : ""}${hasZones ? zones : ""}</footer>`;
-  }
-
-  private showSources(button: Element, toggle = false) {
-    const id = button.getAttribute("aria-controls");
-    const panel = id && this.root.getElementById(id);
-    if (!panel) return;
-    if (toggle) this.togglePanel(id);
-    panel.hidden = !this.expanded.has(id);
-    button.setAttribute("aria-expanded", String(!panel.hidden));
-  }
-
-  private updateSignals(readings: Signal[], targets: ReturnType<typeof radarPlot>["targets"]) {
-    // Keep the buttons in place while the sensor streams new coordinates.
-    const rows = [this.entities.signals, this.entities.zoneSignals]
-      .filter((group) => group.length)
-      .map((group) => `<div>${group.map(signalRow).join("")}</div>`)
-      .join("");
-    const panel = this.update("signals", rows);
-    panel?.querySelectorAll("[aria-controls]").forEach((button) => this.showSources(button));
-    const buttons = this.root.querySelectorAll<HTMLButtonElement>("#signals [data-more]");
-    buttons.forEach((button, index) => {
-      const signal = readings[index];
-      if (!signal) return;
-      const { entity, name, state } = signal;
-      const target = targets.find((t) => t.entity === entity);
-      const status = signal.measurement ?? presenceLabels[state] ?? "Unknown";
-      const detail = state === "on" ? (target?.detail ?? signal.detail ?? "") : "";
-      const row = button.closest(".signal-group") ?? button;
-      row.toggleAttribute("data-target", !!target);
-      const description = detail ? `${status} · ${detail}` : status;
-      if (button.dataset.presence === state && button.ariaDescription === description) return;
-      if (button.dataset.presence !== state || signal.measurement !== undefined) {
-        button.dataset.presence = state;
-        button.title = `${name} · ${status}`;
-        updateText(button.querySelector(".state")!, status);
-      }
-      updateText(row.querySelector("small")!, detail);
-      button.ariaDescription = description;
-    });
   }
 
   private useHomeAssistantPicker(select: HTMLSelectElement) {
@@ -677,10 +589,7 @@ export class EverythingPresenceCard extends HTMLElement {
       if (!this.zonesOpen && reading) {
         const before = this.expanded.size;
         this.expanded.add("signals");
-        if (reading.sources?.length) {
-          this.expanded.add(detailId(reading));
-          invalidate(this.root.getElementById("signals")!);
-        }
+        if (reading.sources?.length) this.expanded.add(detailId(reading));
         if (this.expanded.size !== before) void this.savePanels();
         this.render();
         return;
@@ -695,17 +604,14 @@ export class EverythingPresenceCard extends HTMLElement {
     const button = target.closest<HTMLElement>("button, ha-button, ha-icon-button");
     if (!button || button.hasAttribute("disabled")) return;
     const { more, remove, after, action } = button.dataset;
-    if (action === "signals") {
-      const section = button.closest("header") ? "header" : "footer";
-      this.togglePanel("signals");
+    if (action === "signals" || action === "sources") {
+      const id = button.getAttribute("aria-controls")!;
+      const section = button.closest("header, footer, aside")!.localName;
+      this.togglePanel(id);
       this.render();
       this.root
-        .querySelector<HTMLElement>(`${section} [data-action="signals"]`)
+        .querySelector<HTMLElement>(`${section} [aria-controls="${id}"]`)
         ?.focus({ preventScroll: true });
-      return;
-    }
-    if (action === "sources") {
-      this.showSources(button, true);
       return;
     }
     if (more) {

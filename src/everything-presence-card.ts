@@ -1,6 +1,16 @@
 import { normalizeConfig } from "./config.ts";
 import { discover, type Signal } from "./discovery.ts";
-import { action, coordinateValue, errorMessage, esc, eventValue, iconButton } from "./dom.ts";
+import {
+  action,
+  coordinateValue,
+  errorMessage,
+  esc,
+  eventValue,
+  iconButton,
+  invalidate,
+  updateHTML,
+  updateText,
+} from "./dom.ts";
 import { EverythingPresenceCardEditor } from "./editor.ts";
 import { midpoint, NATIVE_LIMIT } from "./geometry.ts";
 import { available, settingService } from "./home-assistant.ts";
@@ -84,7 +94,7 @@ export class EverythingPresenceCard extends HTMLElement {
   private readonly root = this.attachShadow({ mode: "open" });
   private readonly drafts = new Map<Zone, Draft>();
   private readonly trails = new TargetTrails();
-  private readonly rendered = new Map<string, string>();
+  private readonly plot: HTMLElement;
   private config = normalizeConfig({});
   private entities = discover(this.config);
   private map = radarMap(this.entities, {});
@@ -126,8 +136,8 @@ export class EverythingPresenceCard extends HTMLElement {
       if (!this.pending && target instanceof HTMLSelectElement)
         this.selectZone(Number(target.value));
     });
-    const plot = this.root.getElementById("plot")!;
-    plot.addEventListener("pointerdown", (event) => {
+    this.plot = this.root.getElementById("plot")!;
+    this.plot.addEventListener("pointerdown", (event) => {
       if (this.pending || this.drag || !this.current || this.mode === "view") return;
       const { points, draft } = this.current;
       if (draft?.clear || draft?.awaiting !== undefined) return;
@@ -143,10 +153,10 @@ export class EverythingPresenceCard extends HTMLElement {
       if (this.drag && field instanceof HTMLElement && field.matches("[data-coordinate]"))
         field.blur();
     });
-    plot.addEventListener("pointermove", (event) => this.drag?.move(event));
-    plot.addEventListener("pointerup", (event) => this.endGesture(event));
-    plot.addEventListener("pointercancel", (event) => this.endGesture(event));
-    plot.addEventListener("lostpointercapture", (event) => this.endGesture(event));
+    this.plot.addEventListener("pointermove", (event) => this.drag?.move(event));
+    this.plot.addEventListener("pointerup", (event) => this.endGesture(event));
+    this.plot.addEventListener("pointercancel", (event) => this.endGesture(event));
+    this.plot.addEventListener("lostpointercapture", (event) => this.endGesture(event));
   }
 
   static getConfigElement() {
@@ -159,9 +169,11 @@ export class EverythingPresenceCard extends HTMLElement {
 
   disconnectedCallback() {
     this.trails.clear();
-    this.drag = undefined;
-    this.rendered.delete("plot");
-    this.render();
+    if (this.drag) {
+      this.drag = undefined;
+      invalidate(this.plot);
+      this.render();
+    }
   }
 
   getCardSize() {
@@ -289,11 +301,7 @@ export class EverythingPresenceCard extends HTMLElement {
 
   // Keep focused controls in the DOM while the radar and validation update.
   private update(id: string, html: string) {
-    const section = this.root.getElementById(id);
-    if (!section || this.rendered.get(id) === html) return;
-    section.innerHTML = html;
-    this.rendered.set(id, html);
-    return section;
+    return updateHTML(this.root.getElementById(id)!, html);
   }
 
   private render() {
@@ -324,13 +332,6 @@ export class EverythingPresenceCard extends HTMLElement {
       s.sources ? [s, ...s.sources] : [s],
     );
     const showSignals = this.signalsOpen && !this.zonesOpen && readings.length > 0;
-    const radar = radarPlot(this.map, entities, zones, this.trails, {
-      mode: this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
-      selected: this.zonesOpen ? selected : -1,
-      invalid: !!controls && !!controls.shapeError,
-      snap: this.snap,
-      selection: this.selection,
-    });
     const needsDevice = !config.device_id && !config.entity_prefix;
     let setup = "";
     if (needsDevice) setup = "Edit this card to choose a device.";
@@ -342,12 +343,19 @@ export class EverythingPresenceCard extends HTMLElement {
       !entities.angle
     )
       setup = "No matching sensor found. Check the device and its enabled entities.";
+    const radar = radarPlot(this.plot, this.map, entities, zones, this.trails, {
+      setup,
+      mode: this.pending || current?.draft?.awaiting !== undefined ? "view" : this.mode,
+      selected: this.zonesOpen ? selected : -1,
+      invalid: !!controls && !!controls.shapeError,
+      snap: this.snap,
+      selection: this.selection,
+    });
     this.update(
       "header",
       `${needsDevice ? icon : ""}<h2>${esc(entities.title)}</h2>${this.signalSummary(readings, radar.count)}`,
     );
-    this.update("plot", setup ? `<p class="setup">${esc(setup)}</p>` : radar.svg);
-    this.root.getElementById("signals")!.hidden = !showSignals;
+    this.root.getElementById("signals")!.toggleAttribute("hidden", !showSignals);
     if (showSignals) this.updateSignals(readings, radar.targets);
     const editing = this.mode !== "view" && !this.pending && current?.draft?.awaiting === undefined;
     const fields = editing && this.coordinatesOpen && !current?.draft?.clear && current;
@@ -396,7 +404,7 @@ export class EverythingPresenceCard extends HTMLElement {
   private async restorePanels() {
     const revision = ++this.panelRevision;
     this.expanded.clear();
-    this.rendered.delete("signals");
+    invalidate(this.root.getElementById("signals")!);
     const key = this.panelKey;
     if (!key || !this.ha?.callWS) return;
     let data: unknown;
@@ -492,15 +500,15 @@ export class EverythingPresenceCard extends HTMLElement {
       const detail = state === "on" ? (target?.detail ?? signal.detail ?? "") : "";
       const row = button.closest(".signal-group") ?? button;
       row.toggleAttribute("data-target", !!target);
+      const description = detail ? `${status} · ${detail}` : status;
+      if (button.dataset.presence === state && button.ariaDescription === description) return;
       if (button.dataset.presence !== state || signal.measurement !== undefined) {
         button.dataset.presence = state;
         button.title = `${name} · ${status}`;
-        const label = button.querySelector(".state");
-        if (label) label.textContent = status;
+        updateText(button.querySelector(".state")!, status);
       }
-      const coordinates = row.querySelector("small");
-      if (coordinates && coordinates.textContent !== detail) coordinates.textContent = detail;
-      button.setAttribute("aria-description", detail ? `${status} · ${detail}` : status);
+      updateText(row.querySelector("small")!, detail);
+      button.ariaDescription = description;
     });
   }
 
@@ -679,7 +687,7 @@ export class EverythingPresenceCard extends HTMLElement {
         this.expanded.add("signals");
         if (reading.sources?.length) {
           this.expanded.add(detailId(reading));
-          this.rendered.delete("signals");
+          invalidate(this.root.getElementById("signals")!);
         }
         if (this.expanded.size !== before) void this.savePanels();
         this.render();
@@ -816,7 +824,7 @@ export class EverythingPresenceCard extends HTMLElement {
     if (!drag || event.pointerId !== drag.pointer) return;
     this.drag = undefined;
     // A cancelled gesture must restore the original SVG, including the handles.
-    this.rendered.delete("plot");
+    invalidate(this.plot);
     if (event.type === "pointerup") drag.move(event);
     if (event.type === "pointerup" && drag.points) {
       this.edit(drag.points);

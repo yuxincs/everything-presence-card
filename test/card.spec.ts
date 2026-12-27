@@ -164,6 +164,43 @@ function openPro(
   });
 }
 
+test("a zone can be selected while a moving target updates the radar", async ({ page }) => {
+  const ha = await openPro(page, {
+    target_1_x: "-1000",
+    target_1_y: "2000",
+    polygon_zone_1: "unknown",
+    polygon_entry_1: "500:1000;3500:1000;3500:3000;500:3000",
+    entry_1_presence: "off",
+  });
+  const radar = page.getByRole("img");
+  await radar.locator(".entry polygon").hover();
+  await page.mouse.down();
+  await ha.report(proStates({ target_1_x: "750", entry_1_presence: "on" }));
+  await page.mouse.up();
+
+  await expect(radar).toHaveAccessibleDescription("Target 1: X 0.75, Y 2 m; Entry 1 occupied");
+  await expect(page.getByRole("combobox", { name: "Zone" }).locator("option:checked")).toHaveText(
+    "Entry 1",
+  );
+  expect(await ha.calls()).toEqual([]);
+});
+
+test("tapping a moving target opens its latest readings", async ({ page }) => {
+  const ha = await openPro(page, {
+    target_1_x: "0",
+    target_1_y: "2500",
+    target_1_speed: "0.18",
+  });
+  await page.locator("[data-xy-target]").hover();
+  await page.mouse.down();
+  await ha.report(proStates({ target_1_x: "30", target_1_speed: "0.22" }));
+  await page.mouse.up();
+
+  await expect(page.getByRole("button", { name: "Target 1 speed" })).toContainText("0.22 m/s");
+  await expect(page.getByRole("img")).toHaveAccessibleDescription("Target 1: X 0.03, Y 2.5 m");
+  expect(await ha.calls()).toEqual([]);
+});
+
 test("opening target readings keeps the grid and all saved zones visible", async ({
   page,
   hasTouch,

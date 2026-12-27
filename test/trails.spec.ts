@@ -47,6 +47,7 @@ test("Lite movement fades without new readings and repeated positions never rene
   await page.clock.fastForward(3000);
   await ha.report(lite.moved);
   await expect(path).toHaveCount(1);
+  await expect(path).toHaveCSS("opacity", "0");
   await page.clock.fastForward(3000);
   await ha.report(lite.detected);
   await expect(path).toHaveCount(0);

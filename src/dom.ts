@@ -60,3 +60,21 @@ export function eventValue(event: Event): unknown {
   const { detail } = event;
   return detail && typeof detail === "object" && "value" in detail ? detail.value : undefined;
 }
+
+// Cache by element so replacing a parent also invalidates its nested layers.
+const rendered = new WeakMap<Element, string>();
+
+export function updateHTML(element: Element, html: string) {
+  if (rendered.get(element) === html) return;
+  element.innerHTML = html;
+  rendered.set(element, html);
+  return element;
+}
+
+export function invalidate(element: Element) {
+  rendered.delete(element);
+}
+
+export function updateText(element: Element, value: string) {
+  if (element.textContent !== value) element.textContent = value;
+}

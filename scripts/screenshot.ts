@@ -14,13 +14,20 @@ try {
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(10_000);
   const ha = await openDashboard(page, livingRoom);
+  const card = page.locator("everything-presence-card");
   for (const sample of movement.slice(1)) {
+    // The virtual clock advances JS timers, but existing CSS fades use real time.
+    await card.evaluate((element, ms) => {
+      for (const fade of element.shadowRoot!.getAnimations()) {
+        fade.pause();
+        fade.currentTime = Number(fade.currentTime) + ms;
+      }
+    }, sampleMs);
     await page.clock.fastForward(sampleMs);
     await ha.report(sample);
   }
   await page.addStyleTag({ content: "body { margin: 0; }" });
 
-  const card = page.locator("everything-presence-card");
   await card
     .getByRole("img", { name: /Radar coverage/ })
     .locator("[data-trail]")

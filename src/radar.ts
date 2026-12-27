@@ -1,5 +1,5 @@
 import type { Entities } from "./discovery.ts";
-import { esc } from "./dom.ts";
+import { esc, updateHTML, updateText } from "./dom.ts";
 import {
   MAP_PADDING,
   MAP_WIDTH,
@@ -96,6 +96,7 @@ function targetMarker(
     entity: target.entity,
     detail,
     marker: "",
+    transform: "",
   });
   if (target.state === "off") return diagnostic("clear");
   if (target.state !== "on") return diagnostic(target.state);
@@ -130,9 +131,9 @@ function targetMarker(
   const result = diagnostic(notes.join(" · "));
   if (outside) return result;
 
-  result.marker = `<g data-xy-target="${index}" data-target-name="${esc(name)}"
-      transform="translate(${projection.sx(x)} ${projection.sy(y)})" class="target">
-    <title>${esc(result.label)}</title>
+  result.transform = `translate(${projection.sx(x)} ${projection.sy(y)})`;
+  result.marker = `<g data-xy-target="${index}" data-target-name="${esc(name)}" class="target">
+    <title></title>
     <circle class="halo" r="12"/>
     <circle class="dot" r="8"/>
     <text y=".35em">${target.slot}</text>
@@ -150,7 +151,6 @@ function zoneShape(
   projection: Projection,
   selected: boolean,
   invalid: boolean,
-  occupied: boolean,
 ) {
   if (!selected && (points.length === 0 || (loadError && !draft))) return "";
   let label = "";
@@ -170,8 +170,8 @@ function zoneShape(
     );
     label = `<text class="zone-name" x="${x}" y="${y}">${text}</text>`;
   }
-  return `<g class="zone ${zone.type} ${selected ? "selected" : ""} ${selected && invalid ? "invalid" : ""}" data-zone-index="${index}" ${occupied ? "data-occupied" : ""}>
-    <title>${esc(zone.name)} · ${zone.type}${occupied ? " · occupied" : ""}${draft ? " · draft" : ""}</title>
+  return `<g class="zone ${zone.type} ${selected ? "selected" : ""} ${selected && invalid ? "invalid" : ""}" data-zone-index="${index}">
+    <title></title>
     <polygon ${selected ? "data-selected-zone" : `data-zone-overlay="${index}"`} points="${vertices(points, projection)}" clip-path="url(#map-clip)"/>
     ${label}
   </g>`;
@@ -257,17 +257,20 @@ export function handles(
 }
 
 export function radarPlot(
+  container: HTMLElement,
   { radar, bounds, description, rangeLabel }: ReturnType<typeof radarMap>,
   entities: Entities,
   zones: ZoneView[],
   trails: TargetTrails,
   {
+    setup,
     mode,
     selected,
     invalid,
     snap,
     selection,
   }: {
+    setup: string;
     mode: MapMode;
     selected: number;
     invalid: boolean;
@@ -275,31 +278,31 @@ export function radarPlot(
     selection: PointSelection | undefined;
   },
 ) {
+  if (setup) {
+    updateHTML(container, `<p class="setup">${esc(setup)}</p>`);
+    return { targets: [], count: 0 };
+  }
   const projection = mapProjection(bounds);
   const { sx, sy, height, viewHeight, scale } = projection;
   const origin = `x="${MAP_PADDING}" y="${MAP_PADDING}"`;
   const plot = `${origin} width="${PLOT_WIDTH}" height="${height}"`;
-  const targets = entities.targets.map((target, i) =>
-    targetMarker(target, i, bounds, radar, projection),
-  );
-  const labels = targets.map((t) => t.label);
-  const shapes = zones.map((view, i) => {
-    // Unsaved edits belong to the editor, even if the user switches slots.
-    if (selected === -1 && view.draft) view = { ...view, points: view.reported, draft: undefined };
-    const occupied = entities.occupiedZones.has(view.zone.entity);
-    if (occupied && view.points.length) labels.push(`${view.zone.name} occupied`);
-    return zoneShape(view, i, projection, i === selected, invalid, occupied);
-  });
+  // Unsaved edits belong to the editor, even if the user switches slots.
+  const shown =
+    selected === -1
+      ? zones.map((view) =>
+          view.draft ? { ...view, points: view.reported, draft: undefined } : view,
+        )
+      : zones;
+  const shapes = shown.map((view, i) => zoneShape(view, i, projection, i === selected, invalid));
   const positions = zones[selected]?.points ?? [];
   if (mode === "edit" && shapes[selected]) shapes.push(...shapes.splice(selected, 1));
   const drawing = mode === "draw" || mode === "rectangle";
   const gridStep = snap && mode !== "view" ? scale * SNAP_STEP : scale;
   const cx = sx(radar.x);
   const cy = sy(radar.y);
-  const markers = targets.filter((t) => t.marker);
   const svg = `<svg data-map class="${drawing ? "drawing" : mode}" aria-describedby="target-diagnostics" viewBox="0 0 ${MAP_WIDTH} ${viewHeight}"
       role="img" aria-label="Radar coverage, targets and polygon map">
-      <desc id="target-diagnostics">${esc(labels.join("; "))}</desc>
+      <desc id="target-diagnostics"></desc>
       <defs>
         <pattern id="grid" width="${gridStep}" height="${gridStep}" ${origin} patternUnits="userSpaceOnUse">
           <path d="M ${gridStep} 0 L 0 0 0 ${gridStep}" fill="none" stroke="currentColor" stroke-opacity=".22"/>
@@ -319,9 +322,36 @@ export function radarPlot(
         <circle r="5" fill="currentColor"/>
         <path d="M-6.3 -6.3 A9 9 0 0 1 6.3 -6.3 M-9 -9 A12.7 12.7 0 0 1 9 -9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </g>
-      ${trails.render(projection)}
-      ${markers.map((t) => t.marker).join("")}
+      <g id="trails" clip-path="url(#map-clip)" aria-hidden="true"></g>
+      <g id="markers"></g>
       ${mode === "view" ? "" : `<g data-handles>${handles(positions, projection, mode === "edit", selection)}</g>`}
     </svg>`;
-  return { svg, targets, count: markers.length };
+  // Keep the hit areas under the pointer while live readings change.
+  updateHTML(container, svg);
+  const targets = entities.targets.map((target, i) =>
+    targetMarker(target, i, bounds, radar, projection),
+  );
+  const labels = targets.map((t) => t.label);
+  for (const node of container.querySelectorAll<SVGGElement>("[data-zone-index]")) {
+    const view = shown[Number(node.dataset.zoneIndex)]!;
+    const { zone, draft, points } = view;
+    const occupied = entities.occupiedZones.has(zone.entity);
+    if (occupied && points.length) labels.push(`${zone.name} occupied`);
+    node.toggleAttribute("data-occupied", occupied);
+    updateText(
+      node.querySelector("title")!,
+      `${zone.name} · ${zone.type}${occupied ? " · occupied" : ""}${draft ? " · draft" : ""}`,
+    );
+  }
+  const markers = targets.filter((t) => t.marker);
+  updateText(container.querySelector("desc")!, labels.join("; "));
+  const layer = container.querySelector("#markers")!;
+  updateHTML(layer, markers.map((t) => t.marker).join(""));
+  for (const node of layer.querySelectorAll<SVGGElement>("[data-xy-target]")) {
+    const { transform, label } = targets[Number(node.dataset.xyTarget)]!;
+    if (node.getAttribute("transform") !== transform) node.setAttribute("transform", transform);
+    updateText(node.querySelector("title")!, label);
+  }
+  trails.render(container.querySelector("#trails")!, projection);
+  return { targets, count: markers.length };
 }

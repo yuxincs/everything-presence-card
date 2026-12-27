@@ -13,6 +13,7 @@ await build({
   format: "esm",
   target: "es2022",
   bundle: true,
+  minify: true,
   charset: "utf8",
   banner: { js: `/*! ${manifest.name} v${pkg.version} | ${pkg.license} | Generated from src/ */` },
 });

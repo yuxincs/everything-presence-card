@@ -13,7 +13,7 @@ Open [the local preview](http://127.0.0.1:8124/) to work with sample entities. C
 
 ## Build and checks
 
-Edit [the card entry point](src/everything-presence-card.ts) and the modules in `src/`. `npm run build` checks types and bundles the card with esbuild into `dist/everything-presence-card.js`. Keep generated files out of Git.
+Edit [the card entry point](src/everything-presence-card.ts) and the modules in `src/`. `npm run build` checks types, then bundles and minifies the card with esbuild into `dist/everything-presence-card.js`. Use `npm run dev` for an unminified preview. Keep generated files out of Git.
 
 - `npm run check` runs linting, formatting checks, type checking, the build and the tests.
 - `npm run typecheck` runs TypeScript without emitting files. Implicit `any` is an error.

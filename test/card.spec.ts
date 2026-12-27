@@ -594,6 +594,9 @@ test("a renamed reading still belongs to its device and a reassigned zone cannot
   await ha.report({}, { entities: { ...entities, [polygon]: { device_id: "other" } } });
   await expect(apply).toBeDisabled();
   await expect(page.getByRole("alert")).toContainText("missing");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByRole("combobox", { name: "Zone" })).toHaveCount(0);
   expect(await ha.calls()).toEqual([]);
 });
 
@@ -661,6 +664,29 @@ test("a saved device picks up late readings and follows renamed zone entities", 
   expect(await ha.calls()).toEqual([
     ["text", "set_value", { entity_id: renamed, value: "0:1000;2000:1000;0:3000" }],
   ]);
+});
+
+test("late zones stay ordered without moving the active draft to another entity", async ({
+  page,
+}) => {
+  const start = entityState("0:1000;1000:1000;0:3000");
+  const ha = await openDashboard(page, {
+    config: { device_id: "study" },
+    entities: ownedBy("study", { [firstSlot]: start, [slot]: start }),
+    states: { [slot]: start },
+  });
+  const picker = await openZones(page);
+  await editCoordinates(page);
+  await change(page.getByRole("spinbutton", { name: "Vertex 2 X" }), "2");
+  await ha.report({ [firstSlot]: start });
+  await expect(picker.locator("option")).toHaveText(["Zone 1", "Zone 2 •"]);
+  await expect(picker.locator("option:checked")).toHaveText("Zone 2 •");
+  await page.getByRole("button", { name: "Apply" }).click();
+  const value = "0:1000;2000:1000;0:3000";
+  expect(await ha.calls()).toEqual([["text", "set_value", { entity_id: slot, value }]]);
+  await ha.report({ [slot]: entityState(value) });
+  await expect(picker.locator("option:checked")).toHaveText("Zone 2");
+  await expect(page.getByRole("status")).toHaveText("Applied");
 });
 
 test("pick a zone on the radar before editing its coordinates", async ({ page, hasTouch }) => {

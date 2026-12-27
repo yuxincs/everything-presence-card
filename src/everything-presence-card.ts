@@ -92,13 +92,13 @@ function signalRow(signal: Signal): string {
 
 export class EverythingPresenceCard extends HTMLElement {
   private readonly root = this.attachShadow({ mode: "open" });
-  private readonly drafts = new Map<Zone, Draft>();
+  private readonly drafts = new Map<string, Draft>();
   private readonly trails = new TargetTrails();
   private readonly plot: HTMLElement;
   private config = normalizeConfig({});
   private entities = readEntities(this.config);
   private map = radarMap(this.entities);
-  private readonly zones: Zone[] = [];
+  private zones: readonly Zone[] = [];
   private ha?: HomeAssistant;
 
   private selected = 0;
@@ -195,7 +195,7 @@ export class EverythingPresenceCard extends HTMLElement {
       this.render();
       return;
     }
-    this.zones.length = 0;
+    this.zones = [];
     this.zonesOpen = false;
     this.snap = false;
     this.drafts.clear();
@@ -229,28 +229,25 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   private refreshEntities(next: Entities = readEntities(this.config, this.ha)) {
-    const sameDevice = this.entities.device === next.device;
     this.entities = next;
     this.trails.update(next.targets);
-    const { slots } = next.device;
-    if (sameDevice && this.zones.length === slots.length) return;
-    // An entity rename should replace its old menu entry. Never move a draft to
-    // another entity, even if the replacement has the same zone number.
-    if (this.config.device_id && this.mode === "view" && !this.drafts.size) {
-      const active = this.zones[this.selected]?.entity;
-      this.zones.splice(0, this.zones.length, ...slots);
-      this.selected = Math.max(
-        0,
-        this.zones.findIndex((zone) => zone.entity === active),
-      );
-      return;
-    }
-    // Keep each selected zone and its draft tied to the same entity as slots appear.
-    for (const slot of slots) {
-      const existing = this.zones.find((zone) => zone.entity === slot.entity);
-      if (existing) existing.name = slot.name;
-      else this.zones.push(slot);
-    }
+  }
+
+  private syncSlots() {
+    const { slots } = this.entities.device;
+    if (this.zones === slots) return;
+    const active = this.zones[this.selected]?.entity;
+    // Keep a missing slot available for export or cancellation, never for writing.
+    const missing = this.zones.filter(
+      ({ entity }) =>
+        (this.drafts.has(entity) || (entity === active && this.mode !== "view")) &&
+        !slots.some((slot) => slot.entity === entity),
+    );
+    this.zones = missing.length ? [...slots, ...missing] : slots;
+    this.selected = Math.max(
+      0,
+      this.zones.findIndex((zone) => zone.entity === active),
+    );
   }
 
   private selectZone(index: number) {
@@ -279,8 +276,8 @@ export class EverythingPresenceCard extends HTMLElement {
       source === state?.state &&
       points.length === reported.length &&
       points.every(([x, y], i) => reported[i]?.[0] === x && reported[i]?.[1] === y);
-    if (restored) this.drafts.delete(zone);
-    else this.drafts.set(zone, clear ? { source, points: [], clear: true } : { source, points });
+    if (restored) this.drafts.delete(zone.entity);
+    else this.drafts.set(zone.entity, { source, points, clear });
     this.exported = "";
     this.error = "";
   }
@@ -291,6 +288,7 @@ export class EverythingPresenceCard extends HTMLElement {
   }
 
   private render() {
+    this.syncSlots();
     const { states, entities, config, selected } = this;
     const { device } = entities;
     const zones = this.zones.map((zone) => syncZone(zone, states, this.drafts));
@@ -302,7 +300,7 @@ export class EverythingPresenceCard extends HTMLElement {
     }
     if (
       current &&
-      this.current?.zone === current.zone &&
+      this.current?.zone.entity === current.zone.entity &&
       this.current.draft?.awaiting !== undefined &&
       !current.draft
     ) {
@@ -782,7 +780,7 @@ export class EverythingPresenceCard extends HTMLElement {
           !window.confirm("Discard this draft and reload the reported polygon?")
         )
           return;
-        this.drafts.delete(zone);
+        this.drafts.delete(zone.entity);
         this.selectZone(this.selected);
         return;
       case "export":

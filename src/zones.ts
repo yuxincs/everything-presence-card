@@ -8,15 +8,15 @@ export interface Draft {
   points: Point[];
   source: string | undefined;
   mode?: "edit" | "draw" | "rectangle";
-  clear?: true;
+  clear: boolean;
   awaiting?: string;
 }
 
-export function syncZone(zone: Zone, states: States, drafts: Map<Zone, Draft>) {
+export function syncZone(zone: Zone, states: States, drafts: Map<string, Draft>) {
   const state = states[zone.entity];
-  let draft = drafts.get(zone);
+  let draft = drafts.get(zone.entity);
   if (draft?.awaiting !== undefined && draft.awaiting === state?.state) {
-    drafts.delete(zone);
+    drafts.delete(zone.entity);
     draft = undefined;
   } else if (
     draft?.awaiting !== undefined &&

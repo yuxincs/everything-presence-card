@@ -18,10 +18,11 @@ Everything Presence **Lite** and **Pro** track up to three targets. The **One** 
 
 ## Install
 
-### Home Assistant Marketplace (recommended)
+### Add from the Home Assistant Marketplace (recommended)
 
-1. [Open the card in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=yuxincs&repository=everything-presence-card&category=plugin) or go to **Settings → Marketplace** and search for **Everything Presence Card**.
-2. Select **Install**, confirm the version, and reload your browser.
+[![Add Everything Presence Card to Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=yuxincs&repository=everything-presence-card&category=plugin "Add Everything Presence Card to Home Assistant")
+
+Use the button or search for **Everything Presence Card** under **Settings → Marketplace**. Select **Install**, confirm the version, and reload your browser.
 
 On Home Assistant versions before 2026.11, find [**Everything Presence Card**](https://my.home-assistant.io/redirect/hacs_repository/?owner=yuxincs&repository=everything-presence-card&category=plugin) in the default HACS catalog. Select **Download** and reload your browser.
 

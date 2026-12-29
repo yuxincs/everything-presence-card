@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml/badge.svg)](https://github.com/yuxincs/everything-presence-card/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/yuxincs/everything-presence-card)](https://github.com/yuxincs/everything-presence-card/releases/latest)
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5)](#install)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)](https://my.home-assistant.io/redirect/hacs_repository/?owner=yuxincs&repository=everything-presence-card&category=plugin)
 [![Downloads](https://img.shields.io/github/downloads/yuxincs/everything-presence-card/everything-presence-card.js?displayAssetName=false)](https://github.com/yuxincs/everything-presence-card/releases)
 [![License](https://img.shields.io/github/license/yuxincs/everything-presence-card)](LICENSE)
 
@@ -14,13 +14,18 @@ This card shows movement and occupancy on a live radar in Home Assistant. Draw d
 
 Everything Presence **Lite** and **Pro** track up to three targets. The **One** shows distance as an arc.
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Install
 
-Install the latest [release](https://github.com/yuxincs/everything-presence-card/releases/latest). The preview may show features planned for the next release.
+### Home Assistant Marketplace (recommended)
 
-1. Open **HACS → ⋮ → [Custom repositories](https://www.hacs.xyz/docs/faq/custom_repositories/)**.
-2. Add `https://github.com/yuxincs/everything-presence-card` as a **Dashboard** repository.
-3. Download **Everything Presence Card** and refresh your dashboard.
+1. [Open the card in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=yuxincs&repository=everything-presence-card&category=plugin) or go to **Settings → Marketplace** and search for **Everything Presence Card**.
+2. Select **Install**, confirm the version, and reload your browser.
+
+On Home Assistant versions before 2026.11, find [**Everything Presence Card**](https://my.home-assistant.io/redirect/hacs_repository/?owner=yuxincs&repository=everything-presence-card&category=plugin) in the default HACS catalog. Select **Download** and reload your browser.
+
+The preview may show features newer than the [latest release](https://github.com/yuxincs/everything-presence-card/releases/latest).
 
 <details>
 <summary>Manual installation</summary>
@@ -30,6 +35,8 @@ Install the latest [release](https://github.com/yuxincs/everything-presence-card
 3. Under **Settings → Dashboards → ⋮ → Resources**, [add a JavaScript module](https://contributors.home-assistant.io/frontend/custom-ui/resources/) at `/local/everything-presence-card.js`. Refresh your dashboard.
 
 </details>
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Add the card
 
@@ -46,7 +53,7 @@ device_id: "0123456789abcdef0123456789abcdef"
 title: Living room
 ```
 
-If you manage HACS resources in YAML, use `/hacsfiles/everything-presence-card/everything-presence-card.js` with `type: module`.
+If you manage dashboard resources in YAML, add the URL shown in the Marketplace install dialog with `type: module`. For older HACS installations, use `/hacsfiles/everything-presence-card/everything-presence-card.js`.
 
 </details>
 
